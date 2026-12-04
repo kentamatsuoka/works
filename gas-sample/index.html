@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self'; child-src 'self'; worker-src 'self' blob:; manifest-src 'self'; connect-src 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAS 見本: 問い合わせフォームの日次集計（ブラウザで試せるデモ）</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#1d2330;--sub:#5b6474;--line:#dfe3ea;--accent:#1e8e5a;--accent2:#2f6fde;--warn:#b26a00;--warnbg:#fff4e0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui,-apple-system,"Segoe UI","Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:16px 24px}
+header h1{margin:0;font-size:19px}
+header p{margin:4px 0 0;color:var(--sub);font-size:13px;max-width:980px}
+main{max-width:1280px;margin:0 auto;padding:16px 24px 60px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px}
+@media (max-width:980px){main{grid-template-columns:1fr}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;min-width:0}
+h2{margin:0 0 8px;font-size:15px;display:flex;align-items:center;gap:8px}
+h2 small{font-weight:normal;color:var(--sub);font-size:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;cursor:pointer}
+button.run{background:var(--accent);border-color:var(--accent);color:#fff}
+button.fn{font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.clock{font-variant-numeric:tabular-nums;font-weight:600;background:#eef4ff;border-radius:8px;padding:5px 10px}
+.trg{font-size:12px;color:var(--sub)}
+.trg b{color:var(--accent)}
+.tablewrap{overflow:auto;max-height:430px;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+table{border-collapse:collapse;font-size:12.5px;width:max-content;min-width:100%}
+th,td{border-bottom:1px solid var(--line);border-right:1px solid #eef0f4;padding:4px 8px;text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:#f3f5f9;z-index:1;font-weight:600}
+#resp td:nth-child(4),#resp td:nth-child(6){max-width:120px;overflow:hidden;text-overflow:ellipsis}
+td.rn,th.rn{color:var(--sub);background:#f8f9fb;text-align:right;width:34px}
+tr.new td{background:#eaf7f0}
+td select{font:inherit;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:1px 4px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:-2px 0 10px}
+.tabs button{border:none;border-bottom:2px solid transparent;border-radius:0;padding:6px 10px;background:none;color:var(--sub)}
+.tabs button.on{border-bottom-color:var(--accent2);color:var(--ink);font-weight:600}
+.pane{display:none}.pane.on{display:block}
+.mail{border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+.mail summary{padding:7px 10px;cursor:pointer;list-style:none}
+.mail summary::-webkit-details-marker{display:none}
+.mail .meta{font-size:12px;color:var(--sub)}
+.mail pre,.log pre,pre.src{margin:0;padding:10px;white-space:pre-wrap;word-break:break-all;font:12px/1.55 ui-monospace,Consolas,monospace;background:#fafbfc;border-top:1px solid var(--line)}
+pre.src{max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:8px;white-space:pre}
+.log pre{border:1px solid var(--line);border-radius:8px;max-height:430px;overflow:auto}
+.empty{color:var(--sub);font-size:13px;padding:10px}
+.note{font-size:12px;color:var(--sub);margin-top:8px}
+.err{color:#c0392b}
+.steps{margin:6px 0 0;padding-left:20px;font-size:13px;color:var(--sub)}
+</style>
+</head>
+<body>
+<header>
+  <h1>GAS 見本: 問い合わせフォームの日次集計</h1>
+  <p>Google フォームの回答を毎朝読み、新着を種類ごとに数えます。何日も対応していない問い合わせを洗い出し、集計シートに書いてメールで知らせます。
+  このページでは、<b>Google で実際に動かすものと同じ Code.gs</b> を、模擬のシート・メール・時計の上で動かしています。データはこのブラウザの中だけにあり、メールは実際には送られません。</p>
+</header>
+<main>
+  <section>
+    <h2>フォームの回答 1 <small>（模擬のスプレッドシート。対応状況は選んで変えられます）</small></h2>
+    <div class="bar">
+      <span class="clock" id="clock"></span>
+      <button id="b-add">回答を1件追加</button>
+      <button id="b-day">翌朝まで進める</button>
+      <button id="b-reset">最初に戻す</button>
+    </div>
+    <ol class="steps">
+      <li><code>setup()</code> を押すと、毎朝9時の自動実行が登録されます。</li>
+      <li>「翌朝まで進める」で時計が次の9時になり、登録されていれば <code>dailySummary()</code> が自動で動きます。</li>
+      <li>右の「日次集計シート」と「受信箱」で結果を見ます。対応状況を「対応済み」にすると、翌朝の未対応リストから消えます。</li>
+    </ol>
+    <div class="tablewrap"><table id="resp"></table></div>
+    <p class="note">緑の行は、まだ集計していない新着の回答です。</p>
+  </section>
+  <section>
+    <h2>Apps Script <small>（関数を直接実行）</small></h2>
+    <div class="bar">
+      <button class="fn" id="f-setup">setup()</button>
+      <button class="fn" id="f-test">testRun()</button>
+      <button class="fn run" id="f-daily">dailySummary()</button>
+      <button class="fn" id="f-teardown">teardown()</button>
+      <span class="trg" id="trg"></span>
+    </div>
+    <div class="tabs" style="margin-top:12px">
+      <button data-p="p-sum" class="on">日次集計シート</button>
+      <button data-p="p-mail">受信箱 <span id="mailcount"></span></button>
+      <button data-p="p-log">実行ログ</button>
+      <button data-p="p-src">Code.gs</button>
+    </div>
+    <div class="pane on" id="p-sum"><div class="tablewrap" style="margin-top:0"><table id="sum"></table></div></div>
+    <div class="pane" id="p-mail"></div>
+    <div class="pane log" id="p-log"><pre id="log"></pre></div>
+    <div class="pane" id="p-src"><pre class="src" id="srcview"></pre>
+      <p class="note">このページの動作は、上のコードをそのまま実行した結果です（シート・メール・トリガーの部分だけ、ブラウザ用の模擬に差し替えています）。</p></div>
+  </section>
+</main>
+
+<script type="text/plain" id="gas-src">/**
+ * 問い合わせフォームの日次集計（Google Apps Script）
+ *
+ * Google フォームの回答シートを毎朝読み、次の3つを自動で行う。
+ *   1. 前回から増えた回答を、種類ごとに数える
+ *   2. 決めた日数を過ぎても「対応済み」になっていない問い合わせを洗い出す
+ *   3. 結果を「日次集計」シートに書き、担当者にメールで送る
+ *
+ * 使い方（詳しくは README.md）:
+ *   - スプレッドシートの「拡張機能 > Apps Script」にこのファイルを貼る
+ *   - CONFIG を自分のシートに合わせる
+ *   - setup を1回だけ実行する（毎日の自動実行が登録される）
+ *   - 試すときは testRun（メールを送らず、ログに出すだけ）
+ */
+
+var CONFIG = {
+  RESPONSE_SHEET: 'フォームの回答 1',   // フォームの回答が入るシート名
+  SUMMARY_SHEET: '日次集計',            // 結果を書き出すシート名（なければ作る）
+  COLS: {                               // 見出しの名前（1行目）
+    time: 'タイムスタンプ',
+    name: 'お名前',
+    type: 'お問い合わせの種類',
+    status: '対応状況'                  // 担当者が手で書き込む列。なければ未対応の確認は省く
+  },
+  DONE_WORDS: ['対応済み', '対応済', '完了', '済み', '済', '不要'], // この値と完全に一致したら「対応済み」
+  PENDING_DAYS: 3,                      // この日数以上たった未対応を知らせる
+  HOUR: 9,                              // 毎日この時（0〜23）に実行する
+  MAIL_TO: '',                          // 送り先。空ならスクリプトを動かしているアカウント宛て
+  SEND_WHEN_EMPTY: false                // 新着も未対応も0件の日にもメールを送るか
+};
+
+var DAY_MS = 24 * 60 * 60 * 1000;
+
+/* ===== ここから下は、シートやメールに触れない純粋な処理（ブラウザのデモでも同じものが動く） ===== */
+
+function pad2_(n) { return (n < 10 ? '0' : '') + n; }
+function fmtDateTime_(d) {
+  return d.getFullYear() + '/' + pad2_(d.getMonth() + 1) + '/' + pad2_(d.getDate()) + ' ' + pad2_(d.getHours()) + ':' + pad2_(d.getMinutes());
+}
+function fmtDate_(d) { return d.getFullYear() + '/' + pad2_(d.getMonth() + 1) + '/' + pad2_(d.getDate()); }
+function isValidDate_(v) { return Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime()); }
+function clean_(v) { return v == null ? '' : String(v).replace(/[\s　]+/g, ' ').trim(); }
+
+/**
+ * 回答シートの値（1行目が見出しの2次元配列）から、集計結果を作る。
+ * @param {Array<Array<*>>} values  シートの値
+ * @param {Date} now                集計する時刻
+ * @param {Date} since              この時刻より後の回答を「新着」とする
+ * @param {Object} cfg              CONFIG
+ * @return {{newCount:number, byType:Array, pending:Array, hasStatus:boolean, subject:string, body:string, sheetRows:Array, skipped:number}}
+ */
+function buildSummary(values, now, since, cfg) {
+  if (!values || !values.length) throw new Error('回答シートが空です。');
+  var header = values[0].map(clean_);
+  var idx = {};
+  for (var k in cfg.COLS) idx[k] = header.indexOf(cfg.COLS[k]);
+  if (idx.time < 0) throw new Error('見出し「' + cfg.COLS.time + '」が見つかりません。CONFIG.COLS.time を確かめてください。');
+  var hasStatus = idx.status >= 0;
+  function isDone(s) { return cfg.DONE_WORDS.indexOf(s) >= 0; } // 完全一致だけ（「未完了」などを対応済みにしない）
+
+  var rows = [], skipped = 0;
+  for (var i = 1; i < values.length; i++) {
+    var r = values[i];
+    var t = r[idx.time];
+    if (!isValidDate_(t)) {
+      if (r.some(function (v) { return clean_(v) !== ''; })) skipped++; // 日時が読めない行は数えない（空行は黙って飛ばす）
+      continue;
+    }
+    rows.push({
+      row: i + 1,
+      time: t,
+      name: idx.name >= 0 ? clean_(r[idx.name]) : '',
+      type: idx.type >= 0 ? (clean_(r[idx.type]) || '（未選択）') : '（列なし）',
+      status: hasStatus ? clean_(r[idx.status]) : ''
+    });
+  }
+
+  var fresh = rows.filter(function (x) { return x.time > since && x.time <= now; });
+  var counts = Object.create(null); // 種類名が "constructor" などでも壊れないように
+  fresh.forEach(function (x) { counts[x.type] = (counts[x.type] || 0) + 1; });
+  var byType = Object.keys(counts).map(function (t) { return [t, counts[t]]; })
+    .sort(function (a, b) { return b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0); });
+
+  var pending = !hasStatus ? [] : rows
+    .filter(function (x) { return x.time <= now && !isDone(x.status); })
+    .map(function (x) { x.days = Math.floor((now - x.time) / DAY_MS); return x; })
+    .filter(function (x) { return x.days >= cfg.PENDING_DAYS; })
+    .sort(function (a, b) { return a.time - b.time; });
+
+  var subject = '【問い合わせ日次集計】' + fmtDate_(now) + ' 新着' + fresh.length + '件'
+    + (pending.length ? ' / 未対応' + pending.length + '件' : '');
+
+  var lines = [];
+  lines.push('集計日時: ' + fmtDateTime_(now));
+  lines.push('対象期間: ' + fmtDateTime_(since) + ' 〜 ' + fmtDateTime_(now));
+  lines.push('');
+  lines.push('■ 新着 ' + fresh.length + '件');
+  byType.forEach(function (x) { lines.push('  ・' + x[0] + ': ' + x[1] + '件'); });
+  lines.push('');
+  if (!hasStatus) {
+    lines.push('■ 未対応の確認: 見出し「' + cfg.COLS.status + '」の列がないため、行っていません。');
+  } else {
+    lines.push('■ ' + cfg.PENDING_DAYS + '日以上たった未対応 ' + pending.length + '件');
+    pending.forEach(function (x) {
+      lines.push('  ・' + x.row + '行目 ' + fmtDate_(x.time) + '（' + x.days + '日前） ' + (x.name || '名前なし') + ' / ' + x.type
+        + (x.status ? ' / 状況: ' + x.status : ''));
+    });
+  }
+  if (skipped) { lines.push(''); lines.push('※ 日時が読めない行が ' + skipped + ' 行あり、集計から外しました。'); }
+
+  var W = 6;
+  var sheetRows = [];
+  // 回答者が書いた「=」「+」「-」「@」で始まる文字列が、集計シートで数式として動かないよう先頭に ' を付ける
+  function safe(v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; }
+  function put(arr) { var a = arr.slice(0, W).map(safe); while (a.length < W) a.push(''); sheetRows.push(a); }
+  put(['集計日時', fmtDateTime_(now)]);
+  put(['対象期間', fmtDateTime_(since) + ' 〜 ' + fmtDateTime_(now)]);
+  put(['新着件数', fresh.length]);
+  put([]);
+  put(['種類', '件数']);
+  byType.forEach(function (x) { put(x); });
+  if (!byType.length) put(['（新着なし）', 0]);
+  put([]);
+  if (hasStatus) {
+    put(['未対応（' + cfg.PENDING_DAYS + '日以上）', '行', '受付日', 'お名前', '種類', '経過日数']);
+    pending.forEach(function (x) { put(['', x.row, fmtDate_(x.time), x.name, x.type, x.days]); });
+    if (!pending.length) put(['（なし）']);
+  } else {
+    put(['未対応の確認', '「' + cfg.COLS.status + '」列がないため省略']);
+  }
+
+  return { newCount: fresh.length, byType: byType, pending: pending, hasStatus: hasStatus,
+    subject: subject, body: lines.join('\n'), sheetRows: sheetRows, skipped: skipped };
+}
+
+/* ===== ここから下は、Google のサービス（シート・メール・トリガー）を使う部分 ===== */
+
+/** 毎日の自動実行。トリガーから呼ばれる。失敗したら、その内容をメールで知らせる（毎朝のメールが黙って止まらないように）。 */
+function dailySummary() {
+  try {
+    return run_(false);
+  } catch (e) {
+    try {
+      var to = CONFIG.MAIL_TO || Session.getEffectiveUser().getEmail();
+      MailApp.sendEmail({ to: to, subject: '【問い合わせ日次集計】エラーで止まりました',
+        body: '日次集計の実行中にエラーが起きました。\n\n' + (e && e.message || e)
+          + '\n\nシート名・見出し名が CONFIG と合っているか確かめてください。直したら testRun で確認できます。' });
+    } catch (ignore) { /* 知らせのメールも送れないときは、下の throw で実行記録に残す */ }
+    throw e;
+  }
+}
+
+/** 試し実行。メールは送らず、内容をログに出す。前回実行の記録も更新しない。 */
+function testRun() { return run_(true); }
+
+function run_(dryRun) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30 * 1000)) { Logger.log('ほかの実行が終わっていないため、今回は飛ばしました。'); return null; }
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var src = ss.getSheetByName(CONFIG.RESPONSE_SHEET);
+    if (!src) throw new Error('シート「' + CONFIG.RESPONSE_SHEET + '」が見つかりません。CONFIG.RESPONSE_SHEET を確かめてください。');
+    var props = PropertiesService.getScriptProperties();
+    var now = new Date();
+    var last = Number(props.getProperty('LAST_RUN'));
+    var since = isFinite(last) && last > 0 && last < now.getTime() ? new Date(last) : new Date(now.getTime() - DAY_MS);
+
+    var s = buildSummary(src.getDataRange().getValues(), now, since, CONFIG);
+
+    var out = ss.getSheetByName(CONFIG.SUMMARY_SHEET) || ss.insertSheet(CONFIG.SUMMARY_SHEET);
+    out.clearContents();
+    out.getRange(1, 1, s.sheetRows.length, s.sheetRows[0].length).setValues(s.sheetRows);
+
+    var to = CONFIG.MAIL_TO || Session.getEffectiveUser().getEmail();
+    var shouldSend = CONFIG.SEND_WHEN_EMPTY || s.newCount > 0 || s.pending.length > 0;
+    var body = s.body + '\n\nシートを開く: ' + ss.getUrl();
+    if (dryRun) {
+      Logger.log('【試し実行】メールは送っていません。送り先: ' + to + (shouldSend ? '' : '（本番では0件のため送らない）'));
+      Logger.log('件名: ' + s.subject);
+      Logger.log(body);
+    } else {
+      if (shouldSend) MailApp.sendEmail({ to: to, subject: s.subject, body: body });
+      props.setProperty('LAST_RUN', String(now.getTime()));
+      Logger.log('集計しました（新着 ' + s.newCount + '件、未対応 ' + s.pending.length + '件、メール' + (shouldSend ? '送信' : 'なし') + '）。');
+    }
+    return s;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** 最初に1回だけ実行する。毎日 CONFIG.HOUR 時台に dailySummary が動くよう登録する（何度実行しても1つだけになる）。 */
+function setup() {
+  var h = Number(CONFIG.HOUR);
+  if (!(h >= 0 && h <= 23 && Math.floor(h) === h)) throw new Error('CONFIG.HOUR は 0〜23 の整数にしてください。');
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'dailySummary') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('dailySummary').timeBased().everyDays(1).atHour(h).create();
+  Logger.log('毎日 ' + h + '時台に dailySummary を実行するよう登録しました。');
+}
+
+/** 自動実行をやめる。 */
+function teardown() {
+  var n = 0;
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'dailySummary') { ScriptApp.deleteTrigger(t); n++; }
+  });
+  Logger.log('自動実行を ' + n + ' 件解除しました。');
+}
+</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SRC = $('gas-src').textContent;
+const START = new Date(2026, 11, 7, 8, 30); // 2026/12/07(月) 8:30 から始める
+const HEADER = ['タイムスタンプ', 'お名前', 'メールアドレス', 'お問い合わせの種類', '内容', '対応状況'];
+const TYPES = ['料金について', '使い方', '不具合の報告', '導入の相談', 'その他'];
+const NAMES = ['山田 太郎', '佐藤 花子', '鈴木 一郎', '高橋 美咲', '田中 健', '伊藤 由美', '渡辺 翔', '中村 彩', '小林 誠', '加藤 恵'];
+const BODIES = ['見積もりをお願いします', 'ログインできません', '請求書の宛名を変えたい', 'CSVの取り込み方を知りたい', '画面が真っ白になる', '契約プランの違いは？'];
+const STATUSES = ['', '対応中', '対応済み', '不要'];
+
+/* ===== 模擬の Google サービス ===== */
+let W; // 世界の状態
+function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+function initWorld() {
+  const r = rng(7);
+  const rows = [HEADER.slice()];
+  const offsets = [-6.2, -5.4, -4.9, -4.1, -3.6, -2.8, -1.9, -1.3, -0.7, -0.4, -0.15]; // 日
+  offsets.forEach((d, i) => {
+    const t = new Date(START.getTime() + d * 864e5);
+    const old = d < -3;
+    rows.push([t, NAMES[i % NAMES.length],'user' + (i + 1) + '@example.com', TYPES[Math.floor(r() * TYPES.length)],
+      BODIES[i % BODIES.length], old ? (i % 3 === 0 ? '対応済み' : (i % 3 === 1 ? '対応中' : '')) : (i % 4 === 0 ? '対応済み' : '')]);
+  });
+  W = {
+    now: START.getTime(), rand: rng(42), sheets: new Map([['フォームの回答 1', rows]]),
+    props: new Map([['LAST_RUN', String(START.getTime() - 864e5 + 30 * 60e3)]]), // 前回は昨日9:00に実行した想定
+    triggers: [], inbox: [], log: [],
+  };
+}
+function cloneVal(v) { return v instanceof Date ? new Date(v.getTime()) : v; }
+function makeSheet(name) {
+  return {
+    getName: () => name,
+    getDataRange: () => ({ getValues: () => W.sheets.get(name).map(r => r.map(cloneVal)) }),
+    clearContents() { W.sheets.set(name, []); return this; },
+    getRange(row, col, nr, nc) {
+      if (![row, col, nr, nc].every(n => Number.isInteger(n) && n >= 1)) throw new Error('範囲の指定が正しくありません（getRange）。');
+      return {
+        setValues(v) {
+          if (!Array.isArray(v) || v.length !== nr || v.some(r => !Array.isArray(r) || r.length !== nc))
+            throw new Error(`The number of rows/columns in the data does not match the range（データ ${v.length}行 / 範囲 ${nr}×${nc}）`);
+          const d = W.sheets.get(name);
+          for (let i = 0; i < nr; i++) {
+            while (d.length < row + i) d.push([]);
+            const line = d[row - 1 + i];
+            for (let j = 0; j < nc; j++) { while (line.length < col + j) line.push(''); line[col - 1 + j] = cloneVal(v[i][j]); }
+          }
+          return this;
+        }
+      };
+    }
+  };
+}
+const SS = {
+  getSheetByName: n => W.sheets.has(n) ? makeSheet(n) : null,
+  insertSheet(n) { if (W.sheets.has(n)) throw new Error('同じ名前のシートがあります: ' + n); W.sheets.set(n, []); return makeSheet(n); },
+  getUrl: () => 'https://docs.google.com/spreadsheets/d/（デモ用）/edit',
+};
+const MOCK = {
+  SpreadsheetApp: { getActiveSpreadsheet: () => SS },
+  MailApp: { sendEmail(o) { if (!o || !o.to) throw new Error('送り先がありません。'); W.inbox.unshift({ to: o.to, subject: o.subject, body: o.body, at: W.now }); } },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: k => W.props.has(k) ? W.props.get(k) : null, setProperty(k, v) { W.props.set(k, String(v)); return this; } }) },
+  Session: { getEffectiveUser: () => ({ getEmail: () => 'tantou@example.com' }) },
+  LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+  Logger: { log(m) { W.log.push('[' + fmt(new Date(W.now)) + '] ' + m); } },
+  ScriptApp: {
+    getProjectTriggers: () => W.triggers.slice(),
+    deleteTrigger(t) { W.triggers = W.triggers.filter(x => x !== t); },
+    newTrigger(fn) {
+      const t = { fn, hour: null, getHandlerFunction: () => fn };
+      const b = { timeBased: () => b, everyDays: n => { if (n !== 1) throw new Error('デモでは毎日だけ対応'); return b; }, atHour: h => { t.hour = h; return b; }, create: () => { W.triggers.push(t); return t; } };
+      return b;
+    }
+  },
+};
+/* 時計: 引数なしの new Date() はデモの時刻を返す */
+class SimDate extends Date { constructor(...a) { if (a.length) super(...a); else super(W.now); } static now() { return W.now; } }
+const GAS = new Function(...Object.keys(MOCK), 'Date', SRC + '\n;return { buildSummary, dailySummary, testRun, setup, teardown, CONFIG };')(...Object.values(MOCK), SimDate);
+window.__gas = { GAS, world: () => W, MOCK, reset: () => { initWorld(); render(); } };
+
+/* ===== 画面 ===== */
+const pad = n => String(n).padStart(2, '0');
+const WD = '日月火水木金土';
+function fmt(d) { return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}(${WD[d.getDay()]}) ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function cell(v) { return v instanceof Date ? fmt(v).replace(/\(.\)/, '') : v; }
+function call(name) {
+  try { GAS[name](); }
+  catch (e) { W.log.push('[' + fmt(new Date(W.now)) + '] エラー: ' + (e && e.message || e)); }
+  render();
+  if (name !== 'setup' && name !== 'teardown') showTab(name === 'testRun' ? 'p-log' : (W.inbox.length && W.inbox[0].at === W.now ? 'p-mail' : 'p-sum'));
+  else showTab('p-log');
+}
+/* 時計を target まで進める。途中で登録済みトリガーの時刻（毎日 h 時ちょうど）をまたぐたびに、その時刻で実行する */
+function advanceTo(target, quietIfNone) {
+  let fired = false;
+  for (;;) {
+    const tr = W.triggers.filter(t => t.getHandlerFunction() === 'dailySummary');
+    if (!tr.length) break;
+    const h = tr[0].hour, d = new Date(W.now);
+    const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (d.getHours() >= h ? 1 : 0), h, 0).getTime();
+    if (next > target) break;
+    W.now = next; fired = true;
+    W.log.push('[' + fmt(new Date(next)) + '] トリガー: 時間主導型（毎日 ' + h + '時台）で dailySummary を実行');
+    call('dailySummary');
+  }
+  W.now = Math.max(W.now, target);
+  if (!fired && !quietIfNone) W.log.push('[' + fmt(new Date(W.now)) + '] トリガーが登録されていないため、何も実行されませんでした（setup() を先に実行）。');
+  return fired;
+}
+function nextMorning() {
+  const d = new Date(W.now); const h = GAS.CONFIG.HOUR;
+  const n = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (d.getHours() >= h ? 1 : 0), h, 0).getTime();
+  if (!advanceTo(n)) render();
+}
+function addResponse() {
+  const r = W.rand;
+  advanceTo(W.now + Math.round((20 + r() * 160) * 60e3), true);
+  const rows = W.sheets.get('フォームの回答 1');
+  rows.push([new Date(W.now), NAMES[(rows.length + 3) % NAMES.length],'user' + rows.length + '@example.com', TYPES[Math.floor(r() * TYPES.length)], BODIES[Math.floor(r() * BODIES.length)], '']);
+  render();
+}
+function render() {
+  $('clock').textContent = '現在 ' + fmt(new Date(W.now));
+  const tr = W.triggers.filter(t => t.getHandlerFunction() === 'dailySummary');
+  $('trg').innerHTML = tr.length ? `自動実行: <b>毎日 ${tr[0].hour}時台</b>` : '自動実行: 未登録';
+  const rows = W.sheets.get('フォームの回答 1');
+  const last = Number(W.props.get('LAST_RUN')) || 0;
+  let h = '<thead><tr><th class="rn"></th>' + rows[0].map(x => `<th>${esc(x)}</th>`).join('') + '</tr></thead><tbody>';
+  rows.slice(1).forEach((r, i) => {
+    const isNew = r[0] instanceof Date && r[0].getTime() > last;
+    h += `<tr class="${isNew ? 'new' : ''}"><td class="rn">${i + 2}</td>` + r.map((v, c) => c === 5
+      ? `<td><select data-row="${i + 1}">${STATUSES.map(s => `<option ${s === v ? 'selected' : ''} value="${esc(s)}">${s || '（未対応）'}</option>`).join('')}</select></td>`
+      : `<td title="${esc(cell(v))}">${esc(cell(v))}</td>`).join('') + '</tr>';
+  });
+  $('resp').innerHTML = h + '</tbody>';
+  const sum = W.sheets.get(GAS.CONFIG.SUMMARY_SHEET);
+  $('sum').innerHTML = sum && sum.length
+    ? '<tbody>' + sum.map((r, i) => `<tr><td class="rn">${i + 1}</td>` + r.map(v => `<td>${esc(cell(v))}</td>`).join('') + '</tr>').join('') + '</tbody>'
+    : '<tbody><tr><td class="empty">まだありません。dailySummary() か testRun() を実行してください。</td></tr></tbody>';
+  $('mailcount').textContent = W.inbox.length ? `(${W.inbox.length})` : '';
+  $('p-mail').innerHTML = W.inbox.length ? W.inbox.map((m, i) => `<details class="mail" ${i === 0 ? 'open' : ''}><summary><b>${esc(m.subject)}</b><div class="meta">宛先 ${esc(m.to)} ・ ${esc(fmt(new Date(m.at)))}</div></summary><pre>${esc(m.body)}</pre></details>`).join('')
+    : '<p class="empty">まだメールは届いていません。</p>';
+  $('log').textContent = W.log.length ? W.log.join('\n') : '（ログはまだありません）';
+  $('log').scrollTop = 1e9;
+}
+function showTab(id) {
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.p === id));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === id));
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.p));
+$('resp').addEventListener('change', e => {
+  const s = e.target.closest('select'); if (!s) return;
+  W.sheets.get('フォームの回答 1')[+s.dataset.row][5] = s.value;
+});
+$('b-add').onclick = addResponse;
+$('b-day').onclick = nextMorning;
+$('b-reset').onclick = () => { initWorld(); render(); showTab('p-sum'); };
+$('f-setup').onclick = () => call('setup');
+$('f-test').onclick = () => call('testRun');
+$('f-daily').onclick = () => call('dailySummary');
+$('f-teardown').onclick = () => call('teardown');
+$('srcview').textContent = SRC;
+initWorld(); render();
+</script>
+</body>
+</html>

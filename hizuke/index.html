@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self'; child-src 'self'; worker-src 'self' blob:; manifest-src 'self'; connect-src 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>なでしこ日付計算</title>
+<style>
+  :root{--bg:#1b1424;--panel:#251b31;--ink:#f4ecf6;--muted:#b9a8c2;--pink:#f39ac0;--pink2:#ffd0e3;--line:#3a2c48;--sun:#ff9fb0;--sat:#9cc8ff}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;color:var(--ink);font-family:"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;
+    background:radial-gradient(ellipse at 10% 0%,#3a2140 0%,transparent 55%),radial-gradient(ellipse at 100% 100%,#1f2a3d 0%,transparent 50%),var(--bg)}
+  header{padding:22px 28px 6px;display:flex;align-items:center;gap:12px}
+  header h1{font-size:20px;margin:0;font-weight:600;letter-spacing:.08em}
+  header svg{filter:drop-shadow(0 0 6px #f39ac088)}
+  main{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px;padding:12px 28px 40px;max-width:1300px}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+  h2{font-size:14px;margin:0 0 14px;color:var(--pink2);letter-spacing:.08em;font-weight:600}
+  input,select{background:#1b1424;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:14px;font-family:inherit;color-scheme:dark}
+  input:focus,select:focus{outline:none;border-color:var(--pink)}
+  input[type=number]{width:110px;text-align:right}
+  button{background:#33243f;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:6px 11px;font-size:13px;cursor:pointer;font-family:inherit}
+  button:hover{border-color:var(--pink)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+  .lbl{font-size:12px;color:var(--muted);min-width:44px}
+  .big{font-size:34px;font-weight:700;color:var(--pink2);text-shadow:0 0 16px #f39ac066;margin:8px 0 4px;font-variant-numeric:tabular-nums}
+  .big small{font-size:14px;color:var(--muted);font-weight:400;margin-left:4px}
+  dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:8px 0 0;font-size:14px}
+  dt{color:var(--muted)} dd{margin:0;font-variant-numeric:tabular-nums}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .seg button{border:none;border-radius:0;background:#1b1424}
+  .seg button.on{background:#c9638f;color:#1b1424;font-weight:700}
+  label.ck{font-size:13px;color:var(--muted);display:flex;gap:5px;align-items:center}
+  .hol{list-style:none;padding:0;margin:0;font-size:14px;columns:2;column-gap:20px}
+  @media (max-width:520px){.hol{columns:1}}
+  .hol li{padding:4px 0;break-inside:avoid;font-variant-numeric:tabular-nums}
+  .hol .d{display:inline-block;width:92px;color:var(--muted)}
+  .sun{color:var(--sun)} .sat{color:var(--sat)}
+  .note{font-size:11px;color:var(--muted);line-height:1.6;margin:12px 0 0}
+  .warn{color:#ffb08a;font-size:12px;margin-top:6px}
+</style>
+</head>
+<body>
+<header>
+  <svg width="30" height="30" viewBox="-15 -15 30 30" aria-hidden="true">
+    <g fill="#f39ac0">
+      <path id="p" d="M0 -2 C-4 -6 -5 -11 -3 -13 L-1.5 -11 L0 -13.5 L1.5 -11 L3 -13 C5 -11 4 -6 0 -2Z"/>
+      <use href="#p" transform="rotate(72)"/><use href="#p" transform="rotate(144)"/><use href="#p" transform="rotate(216)"/><use href="#p" transform="rotate(288)"/>
+    </g><circle r="2.2" fill="#ffd0e3"/>
+  </svg>
+  <h1>なでしこ日付計算</h1>
+</header>
+<main>
+  <section>
+    <h2>ふたつの日付のあいだ</h2>
+    <div class="row"><span class="lbl">開始</span><input type="date" id="a1"><button data-today="a1">今日</button></div>
+    <div class="row"><span class="lbl">終了</span><input type="date" id="a2"><button data-today="a2">今日</button></div>
+    <div class="big" id="aDays">—</div>
+    <dl id="aInfo"></dl>
+    <div class="warn" id="aWarn"></div>
+  </section>
+
+  <section>
+    <h2>◯日後・◯日前</h2>
+    <div class="row"><span class="lbl">基準日</span><input type="date" id="b1"><button data-today="b1">今日</button></div>
+    <div class="row">
+      <input type="number" id="bN" value="30" min="0" max="100000">
+      <div class="seg" id="bUnit"><button data-v="day" class="on">日</button><button data-v="biz">営業日</button><button data-v="week">週</button><button data-v="month">か月</button></div>
+      <div class="seg" id="bDir"><button data-v="1" class="on">後</button><button data-v="-1">前</button></div>
+    </div>
+    <div class="big" id="bOut">—</div>
+    <dl id="bInfo"></dl>
+    <div class="warn" id="bWarn"></div>
+  </section>
+
+  <section>
+    <h2>和暦・年齢</h2>
+    <div class="row"><span class="lbl">日付</span><input type="date" id="c1"><button data-today="c1">今日</button></div>
+    <div class="big" id="cOut">—</div>
+    <dl id="cInfo"></dl>
+    <div class="row" style="margin-top:14px">
+      <span class="lbl">和暦から</span>
+      <select id="cEra"></select>
+      <input type="number" id="cY" min="1" max="99" value="1" style="width:70px">年
+      <input type="number" id="cM" min="1" max="12" value="1" style="width:60px">月
+      <input type="number" id="cD" min="1" max="31" value="1" style="width:60px">日
+    </div>
+    <div id="cBack" style="font-size:15px"></div>
+  </section>
+
+  <section>
+    <h2>日本の祝日</h2>
+    <div class="row"><button id="hPrev">◀</button><select id="hYear"></select><button id="hNext">▶</button></div>
+    <ul class="hol" id="hList"></ul>
+    <p class="note">祝日は祝日法の規則から計算しています（2020〜2099年。振替休日・国民の休日を含む）。春分の日・秋分の日は天文計算の近似式です。正式な日付は前年2月の官報で決まります。営業日は土日と祝日を除いた日です。会社独自の休み（年末年始など）は含みません。</p>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const DAY = 864e5;
+  const WD = ['日','月','火','水','木','金','土'];
+  // ---- 日付の基礎（UTCの通し日で扱う） ----
+  const dn = (y, m, d) => Math.round(Date.UTC(y, m - 1, d) / DAY);
+  const ymd = n => { const t = new Date(n * DAY); return [t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()]; };
+  const wday = n => new Date(n * DAY).getUTCDay();
+  const parse = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); if (!m) return null; const n = dn(+m[1], +m[2], +m[3]); const [y, mo, d] = ymd(n); return (y === +m[1] && mo === +m[2] && d === +m[3]) ? n : null; };
+  const iso = n => ymd(n).map((v, i) => String(v).padStart(i ? 2 : 4, '0')).join('-');
+  const nthMonday = (y, m, k) => { const first = dn(y, m, 1); return first + ((8 - wday(first)) % 7) + (k - 1) * 7; };
+
+  // ---- 祝日 ----
+  const cache = {};
+  function holidays(y){
+    if (cache[y]) return cache[y];
+    const h = new Map();
+    if (y < 2020 || y > 2099){ cache[y] = h; return h; }
+    const add = (n, name) => h.set(n, name);
+    const t = y - 1980;
+    add(dn(y,1,1), '元日');
+    add(nthMonday(y,1,2), '成人の日');
+    add(dn(y,2,11), '建国記念の日');
+    add(dn(y,2,23), '天皇誕生日');
+    add(dn(y,3,Math.floor(20.8431 + 0.242194 * t - Math.floor(t / 4))), '春分の日');
+    add(dn(y,4,29), '昭和の日');
+    add(dn(y,5,3), '憲法記念日'); add(dn(y,5,4), 'みどりの日'); add(dn(y,5,5), 'こどもの日');
+    if (y === 2020){ add(dn(y,7,23), '海の日'); add(dn(y,7,24), 'スポーツの日'); add(dn(y,8,10), '山の日'); }
+    else if (y === 2021){ add(dn(y,7,22), '海の日'); add(dn(y,7,23), 'スポーツの日'); add(dn(y,8,8), '山の日'); }
+    else { add(nthMonday(y,7,3), '海の日'); add(dn(y,8,11), '山の日'); add(nthMonday(y,10,2), 'スポーツの日'); }
+    add(nthMonday(y,9,3), '敬老の日');
+    add(dn(y,9,Math.floor(23.2488 + 0.242194 * t - Math.floor(t / 4))), '秋分の日');
+    add(dn(y,11,3), '文化の日');
+    add(dn(y,11,23), '勤労感謝の日');
+    // 国民の休日（祝日に挟まれた平日）
+    const base = [...h.keys()].sort((a, b) => a - b);
+    for (const n of base){ if (h.has(n + 2) && !h.has(n + 1) && wday(n + 1) !== 0) h.set(n + 1, '国民の休日'); }
+    // 振替休日（日曜の祝日 → その後の最初の祝日でない日）
+    for (const n of [...h.keys()].sort((a, b) => a - b)){
+      if (wday(n) === 0){ let k = n + 1; while (h.has(k)) k++; h.set(k, '振替休日'); }
+    }
+    cache[y] = new Map([...h.entries()].sort((a, b) => a[0] - b[0]));
+    return cache[y];
+  }
+  const holidayName = n => holidays(ymd(n)[0]).get(n) || '';
+  const supported = n => { const y = ymd(n)[0]; return y >= 2020 && y <= 2099; };
+  const isBiz = n => { const w = wday(n); return w !== 0 && w !== 6 && !holidayName(n); };
+  function bizBetween(a, b){ // 両端を含む
+    if (a > b) [a, b] = [b, a];
+    let c = 0; for (let n = a; n <= b; n++) if (isBiz(n)) c++; return c;
+  }
+  function addBiz(n, k, dir){ let c = 0; while (c < k){ n += dir; if (isBiz(n)) c++; } return n; }
+  function addMonths(n, k){
+    const [y, m, d] = ymd(n); const tm = (y * 12 + (m - 1)) + k;
+    const ny = Math.floor(tm / 12), nm = tm - ny * 12 + 1;
+    const last = ymd(dn(ny, nm + 1, 1) - 1)[2];
+    return dn(ny, nm, Math.min(d, last));
+  }
+
+  // ---- 和暦 ----
+  const ERAS = [
+    {name:'令和', start: dn(2019,5,1), base: 2019}, {name:'平成', start: dn(1989,1,8), base: 1989}, {name:'昭和', start: dn(1926,12,25), base: 1926},
+    {name:'大正', start: dn(1912,7,30), base: 1912}, {name:'明治', start: dn(1873,1,1), base: 1868}
+  ];
+  function wareki(n){
+    const e = ERAS.find(e => n >= e.start); if (!e) return null;
+    const y = ymd(n)[0] - e.base + 1;
+    return {era: e.name, year: y, text: `${e.name}${y === 1 ? '元' : y}年${ymd(n)[1]}月${ymd(n)[2]}日`};
+  }
+  function fromWareki(era, y, m, d){
+    const e = ERAS.find(x => x.name === era); if (!e) return null;
+    if (![y, m, d].every(Number.isInteger) || y < 1 || m < 1 || d < 1) return {err: '数を正しく入れてください'};
+    const gy = e.base + y - 1; const n = dn(gy, m, d);
+    const [cy, cm, cd] = ymd(n);
+    if (cy !== gy || cm !== m || cd !== d) return {err: 'その日付は存在しません'};
+    const idx = ERAS.indexOf(e);
+    if (n < e.start) return {err: `${era}は${fmt(e.start)}からです`};
+    if (idx > 0 && n >= ERAS[idx - 1].start) return {err: `その日はすでに${ERAS[idx - 1].name}です`};
+    return {n};
+  }
+  function age(birth, on){
+    const [by, bm, bd] = ymd(birth), [y, m, d] = ymd(on);
+    let a = y - by; if (m < bm || (m === bm && d < bd)) a--; return a;
+  }
+  const fmt = n => { const [y, m, d] = ymd(n); return `${y}年${m}月${d}日（${WD[wday(n)]}）`; };
+  const fmtH = n => { const h = holidayName(n); return fmt(n) + (h ? ` ${h}` : ''); };
+  window.__hizuke = {dn, ymd, iso, holidays, bizBetween, addBiz, addMonths, wareki, fromWareki, age, isBiz};
+
+  // ---- 画面 ----
+  const today = () => { const t = new Date(); return dn(t.getFullYear(), t.getMonth() + 1, t.getDate()); };
+  const dd = pairs => pairs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  const num = n => n.toLocaleString('ja-JP');
+
+  function calcA(){
+    const a = parse($('a1').value), b = parse($('a2').value);
+    if (a === null || b === null){ $('aDays').textContent = '—'; $('aInfo').innerHTML = ''; $('aWarn').textContent = ''; return; }
+    const diff = b - a, abs = Math.abs(diff);
+    $('aDays').innerHTML = `${num(abs)}<small>日${diff < 0 ? '前（終了が開始より前）' : diff ? '後' : ''}</small>`;
+    const lo = Math.min(a, b), hi = Math.max(a, b);
+    const months = (() => { let k = 0; while (addMonths(lo, k + 1) <= hi) k++; return k; })();
+    const rest = hi - addMonths(lo, months);
+    $('aInfo').innerHTML = dd([
+      ['両端を含む', `${num(abs + 1)} 日`],
+      ['週に直すと', `${Math.floor(abs / 7)} 週 ${abs % 7} 日`],
+      ['月に直すと', `${Math.floor(months / 12) ? Math.floor(months / 12) + ' 年 ' : ''}${months % 12} か月 ${rest} 日`],
+      ['営業日（両端を含む）', `${num(bizBetween(a, b))} 日`],
+      ['開始', fmtH(lo)], ['終了', fmtH(hi)]
+    ]);
+    $('aWarn').textContent = (!supported(lo) || !supported(hi)) ? '2020〜2099年の範囲外は、祝日を除かずに数えています。' : '';
+  }
+  let bUnit = 'day', bDir = 1;
+  function calcB(){
+    const a = parse($('b1').value), k = Number($('bN').value);
+    const raw = $('bN').value.trim();
+    if (a === null || raw === '' || !Number.isFinite(k) || k < 0 || k > 100000 || !Number.isInteger(k)){
+      $('bOut').textContent = '—'; $('bInfo').innerHTML = '';
+      $('bWarn').textContent = a === null ? '' : '0〜100000 の整数を入れてください'; return;
+    }
+    let r;
+    if (bUnit === 'day') r = a + k * bDir;
+    else if (bUnit === 'week') r = a + k * 7 * bDir;
+    else if (bUnit === 'month') r = addMonths(a, k * bDir);
+    else r = (k > 30000) ? null : addBiz(a, k, bDir);
+    if (r === null || ymd(r)[0] < 1 || ymd(r)[0] > 9999){ $('bOut').textContent = '—'; $('bWarn').textContent = '範囲が大きすぎます'; $('bInfo').innerHTML = ''; return; }
+    const w = wareki(r);
+    $('bOut').innerHTML = `${ymd(r)[0]}/${ymd(r)[1]}/${ymd(r)[2]}<small>（${WD[wday(r)]}）</small>`;
+    $('bInfo').innerHTML = dd([
+      ['日付', fmtH(r)], ['和暦', w ? w.text : '—'], ['基準日から', `${num(Math.abs(r - a))} 日${r >= a ? '後' : '前'}`],
+      ['その日は', isBiz(r) ? '営業日' : (holidayName(r) ? '祝日' : '土日')]
+    ]);
+    $('bWarn').textContent = (bUnit === 'biz' && (!supported(a) || !supported(r))) ? '2020〜2099年の範囲外は、祝日を除かずに数えています。' : (bUnit === 'month' && ymd(a)[2] > 28 && ymd(r)[2] !== ymd(a)[2] ? '月末に合わせて日付を調整しました。' : '');
+  }
+  function calcC(){
+    const n = parse($('c1').value);
+    if (n === null){ $('cOut').textContent = '—'; $('cInfo').innerHTML = ''; }
+    else {
+      const w = wareki(n), t = today();
+      $('cOut').textContent = w ? w.text : '明治6年より前';
+      const rows = [['西暦', fmtH(n)]];
+      if (n <= t) rows.push(['今日の満年齢', `${age(n, t)} 歳`], ['数え年', `${ymd(t)[0] - ymd(n)[0] + 1} 歳`]);
+      else rows.push(['今日から', `${num(n - t)} 日後`]);
+      const zod = '子丑寅卯辰巳午未申酉戌亥'[((ymd(n)[0] - 4) % 12 + 12) % 12];
+      rows.push(['干支（その年）', zod + '年']);
+      $('cInfo').innerHTML = dd(rows);
+    }
+    const r = fromWareki($('cEra').value, Number($('cY').value), Number($('cM').value), Number($('cD').value));
+    $('cBack').innerHTML = !r ? '' : r.err ? `<span class="warn">${r.err}</span>` : `→ <b>${fmtH(r.n)}</b>`;
+  }
+  function renderH(){
+    const y = Number($('hYear').value), h = holidays(y);
+    $('hList').innerHTML = h.size ? [...h].map(([n, name]) => {
+      const w = wday(n); const [, m, d] = ymd(n);
+      return `<li><span class="d">${m}/${d}（<span class="${w === 0 ? 'sun' : w === 6 ? 'sat' : ''}">${WD[w]}</span>）</span>${name}</li>`;
+    }).join('') : '<li>この年は対象外です</li>';
+  }
+
+  // 初期化
+  const t = today();
+  ['a1', 'b1', 'c1'].forEach(id => $(id).value = iso(t));
+  $('a2').value = iso(addMonths(t, 1));
+  ERAS.forEach(e => $('cEra').insertAdjacentHTML('beforeend', `<option>${e.name}</option>`));
+  for (let y = 2020; y <= 2099; y++) $('hYear').insertAdjacentHTML('beforeend', `<option value="${y}">${y}年</option>`);
+  $('hYear').value = String(Math.min(2099, Math.max(2020, ymd(t)[0])));
+
+  document.querySelectorAll('[data-today]').forEach(b => b.onclick = () => { $(b.dataset.today).value = iso(today()); all(); });
+  ['a1','a2'].forEach(id => $(id).addEventListener('input', calcA));
+  ['b1','bN'].forEach(id => $(id).addEventListener('input', calcB));
+  ['c1','cEra','cY','cM','cD'].forEach(id => $(id).addEventListener('input', calcC));
+  const seg = (id, set) => $(id).addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); set(b.dataset.v); calcB();
+  });
+  seg('bUnit', v => bUnit = v); seg('bDir', v => bDir = Number(v));
+  $('hYear').addEventListener('change', renderH);
+  $('hPrev').onclick = () => { const s = $('hYear'); if (s.selectedIndex > 0){ s.selectedIndex--; renderH(); } };
+  $('hNext').onclick = () => { const s = $('hYear'); if (s.selectedIndex < s.options.length - 1){ s.selectedIndex++; renderH(); } };
+  const all = () => { calcA(); calcB(); calcC(); renderH(); };
+  all();
+})();
+</script>
+</body>
+</html>

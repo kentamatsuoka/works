@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self'; child-src 'self'; worker-src 'self' blob:; manifest-src 'self'; connect-src 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>請求書・見積書メーカー（インボイス対応・ブラウザの中だけで作成）</title>
+<style>
+:root{--bg:#eef0f5;--panel:#fff;--ink:#1d2433;--sub:#5b6478;--line:#d9dde7;--acc:#2f5bd3;--acc2:#e9effd;--warn:#b5462f;--warnbg:#fdf0ec}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Yu Gothic UI","Yu Gothic","Meiryo",system-ui,sans-serif;font-size:14px;line-height:1.6}
+header.app{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 20px;background:#1d2433;color:#fff}
+header.app h1{font-size:16px;margin:0;font-weight:700;letter-spacing:.03em}
+header.app .note{color:#aeb6cc;font-size:12px;flex:1;min-width:200px}
+header.app button{font:inherit}
+.btn{appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:7px 14px;cursor:pointer;font:inherit}
+.btn:hover{border-color:var(--acc)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.sm{padding:3px 9px;font-size:12px}
+.wrap{display:grid;grid-template-columns:minmax(360px,520px) 1fr;gap:20px;padding:20px;align-items:start}
+@media (max-width:1000px){.wrap{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+.panel h2{font-size:14px;margin:0 0 10px;color:var(--sub);letter-spacing:.05em}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--sub)}
+label.f.full{grid-column:1/-1}
+input,select,textarea{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:#fff;width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--acc2);border-color:var(--acc)}
+textarea{resize:vertical;min-height:54px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg label{padding:5px 12px;cursor:pointer;font-size:13px;color:var(--sub)}
+.seg input{display:none}
+.seg label:has(input:checked){background:var(--acc);color:#fff}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.hint{font-size:12px;color:var(--sub)}
+.warn{font-size:12px;color:var(--warn);background:var(--warnbg);border-radius:6px;padding:4px 8px;margin-top:4px}
+.items{width:100%;border-collapse:collapse}
+.items th{font-size:11px;color:var(--sub);text-align:left;font-weight:600;padding:0 4px 4px}
+.items td{padding:3px 2px;vertical-align:top}
+.items td.amt{text-align:right;white-space:nowrap;padding-top:9px;font-variant-numeric:tabular-nums;min-width:84px}
+.items input,.items select{padding:5px 6px}
+.items .bad{border-color:var(--warn);background:var(--warnbg)}
+.items .q{width:64px}.items .p{width:96px}.items .r{width:76px}
+.del{border:0;background:none;color:#9aa2b5;cursor:pointer;font-size:16px;padding:4px}
+.del:hover{color:var(--warn)}
+
+/* ---------- 書類（画面と印刷で共通） ---------- */
+.paperwrap{position:sticky;top:12px}
+.paper{background:#fff;width:210mm;min-height:297mm;padding:16mm 15mm;margin:0 auto;box-shadow:0 6px 30px rgba(20,30,60,.15);color:#111;font-size:10pt;line-height:1.55;overflow-wrap:anywhere}
+.paper table.lines tr{break-inside:avoid}
+.paperwrap{min-width:0}
+.paper.scaled{transform-origin:top left;margin:0}
+.doc-title{text-align:center;font-size:20pt;letter-spacing:.5em;margin:0 0 6mm;font-weight:700;padding-left:.5em}
+.doc-head{display:flex;justify-content:space-between;gap:10mm}
+.to{flex:1;min-width:0}
+.to .name{font-size:14pt;border-bottom:1px solid #111;padding-bottom:1mm;display:inline-block;min-width:70mm;max-width:100%}
+.meta{text-align:right;font-size:9.5pt;max-width:85mm;min-width:0}
+.meta div{white-space:normal}
+.issuer{margin-top:6mm;text-align:right;font-size:9.5pt;white-space:pre-line}
+.issuer .iname{font-size:11pt;font-weight:700}
+.total-box{margin:7mm 0 5mm;display:flex;align-items:baseline;gap:6mm;border-bottom:2px solid #111;padding-bottom:1.5mm;width:110mm}
+.total-box .lb{font-size:11pt}
+.total-box .v{font-size:18pt;font-weight:700;font-variant-numeric:tabular-nums}
+.lead{font-size:9.5pt;margin:0 0 3mm}
+table.lines{width:100%;border-collapse:collapse;font-size:9.5pt}
+table.lines th{background:#f0f1f4;border:1px solid #888;padding:1.5mm 2mm;font-weight:600}
+table.lines td{border:1px solid #888;padding:1.5mm 2mm;vertical-align:top}
+table.lines td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+table.lines td.c{text-align:center;white-space:nowrap}
+.sum{display:flex;justify-content:flex-end;margin-top:3mm}
+table.rates{border-collapse:collapse;font-size:9.5pt;min-width:105mm}
+table.rates th,table.rates td{border:1px solid #888;padding:1.2mm 2mm}
+table.rates th{background:#f0f1f4;font-weight:600;text-align:left}
+table.rates td{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+table.rates tr.grand td,table.rates tr.grand th{font-weight:700;background:#f7f7f9}
+.foot{margin-top:6mm;display:grid;grid-template-columns:1fr;gap:3mm;font-size:9.5pt}
+.foot .box{border:1px solid #888;padding:2mm 3mm;white-space:pre-line;min-height:12mm}
+.foot .box b{display:block;font-size:9pt;color:#444;margin-bottom:.5mm}
+.mark-note{font-size:8.5pt;color:#333;margin-top:1.5mm}
+
+/* 上下の余白は @page で取る（2ページ目以降にも余白が付く）。左右は書類の padding */
+@page{size:A4;margin:14mm 0}
+@media print{
+  body{background:#fff}
+  header.app,.editor,.noprint{display:none!important}
+  .wrap{display:block;padding:0}
+  .paperwrap{position:static;height:auto!important}
+  .paper{box-shadow:none;margin:0;transform:none!important;width:210mm;min-height:auto;padding:0 15mm}
+  table.lines thead{display:table-header-group}
+}
+</style>
+</head>
+<body>
+<header class="app">
+  <h1>請求書・見積書メーカー</h1>
+  <span class="note">入力した内容はこのブラウザの中にだけ保存され、外には送りません。インボイス制度（適格請求書）の記載事項に沿った書式です。</span>
+  <button class="btn" id="btn-new" type="button">新しく作る</button>
+  <button class="btn" id="btn-sample" type="button">見本を入れる</button>
+  <button class="btn pri" id="btn-print" type="button">印刷・PDFで保存</button>
+</header>
+
+<div class="wrap">
+  <div class="editor">
+    <section class="panel">
+      <h2>書類</h2>
+      <div class="row">
+        <span class="seg" role="radiogroup" aria-label="書類の種類">
+          <label><input type="radio" name="kind" value="invoice" checked>請求書</label>
+          <label><input type="radio" name="kind" value="quote">見積書</label>
+        </span>
+        <span class="seg" role="radiogroup" aria-label="金額の入れ方">
+          <label><input type="radio" name="mode" value="excl" checked>税抜で入力</label>
+          <label><input type="radio" name="mode" value="incl">税込で入力</label>
+        </span>
+      </div>
+      <div class="grid2">
+        <label class="f">書類番号<input id="no" maxlength="40"></label>
+        <label class="f">発行日<input id="date" type="date"></label>
+        <label class="f"><span id="due-label">お支払期限</span><input id="due" type="date"></label>
+        <label class="f">消費税の端数
+          <select id="round">
+            <option value="floor">切り捨て</option>
+            <option value="round">四捨五入</option>
+            <option value="ceil">切り上げ</option>
+          </select></label>
+        <label class="f full"><span id="tdate-label">取引年月日（納品日・期間）</span><input id="tdate" maxlength="60" placeholder="例: 2026年11月1日〜11月30日 ／ 2026年11月20日 納品">
+          <span id="tdate-msg" class="hint"></span></label>
+        <label class="f full">件名<input id="subject" maxlength="80"></label>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>宛先</h2>
+      <div class="grid2">
+        <label class="f">宛名<input id="to" maxlength="60" placeholder="株式会社〇〇"></label>
+        <label class="f">敬称
+          <select id="honor"><option>御中</option><option>様</option><option value="">（なし）</option></select></label>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>発行者（あなた）</h2>
+      <div class="grid2">
+        <label class="f full">名前・屋号<input id="from" maxlength="60"></label>
+        <label class="f full">登録番号（適格請求書発行事業者）<input id="reg" maxlength="20" placeholder="T1234567890123">
+          <span id="reg-msg" class="hint">「T」と13桁の数字。登録していない場合は空欄（その場合、この書類は適格請求書になりません）。</span></label>
+        <label class="f full">住所・連絡先など（書類に載せる分だけ）<textarea id="fromInfo" rows="3"></textarea></label>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>明細</h2>
+      <table class="items" aria-label="明細">
+        <thead><tr><th>品目</th><th>数量</th><th id="price-h">単価（税抜）</th><th>税率</th><th style="text-align:right">金額</th><th></th></tr></thead>
+        <tbody id="items"></tbody>
+      </table>
+      <div class="row" style="margin-top:8px">
+        <button class="btn sm" id="btn-add" type="button">＋ 行を足す</button>
+        <span class="hint">値引きは単価をマイナスで入れます。数量は小数（例: 1.5）も使えます。</span>
+      </div>
+      <div id="items-msg"></div>
+    </section>
+
+    <section class="panel">
+      <h2>そのほか</h2>
+      <label class="f full" id="bank-wrap">振込先<textarea id="bank" rows="2" placeholder="〇〇銀行 〇〇支店 普通 1234567 カ）〇〇"></textarea></label>
+      <label class="f full" style="margin-top:8px">備考<textarea id="memo" rows="2"></textarea></label>
+    </section>
+  </div>
+
+  <div class="paperwrap">
+    <article class="paper" id="paper" aria-label="書類のプレビュー"></article>
+  </div>
+</div>
+
+<script>
+/* ===================== 計算（純粋関数。画面に依存しない） ===================== */
+const INV = (() => {
+  const RATES = [10, 8, 0];               // 0 は「対象外・非課税」
+  /* 全角→半角、カンマ・空白・円・¥ を除いて数として読む。読めなければ null */
+  function num(s) {
+    if (typeof s === 'number') return Number.isFinite(s) ? String(s) : null;
+    let t = String(s ?? '').normalize('NFKC').replace(/[,\s円¥\\]/g, '').replace(/[−‐‑–—ー]/g, '-');
+    if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
+    return t;
+  }
+  /* 文字列の10進数を、整数 × 10^-scale の BigInt にする */
+  function toScaled(t, scale) {
+    const neg = t.startsWith('-'); if (neg) t = t.slice(1);
+    let [i, f = ''] = t.split('.');
+    if (f.length > scale) return null;
+    f = f.padEnd(scale, '0');
+    const v = BigInt(i + f);
+    return neg ? -v : v;
+  }
+  /* 分数 n/d を整数に丸める。floor=0に向けて切り捨て、ceil=0から離して切り上げ、round=四捨五入（0から離す） */
+  function div(n, d, mode) {
+    if (d < 0n) { n = -n; d = -d; }
+    const neg = n < 0n, a = neg ? -n : n;
+    let q = a / d; const r = a % d;
+    if (r !== 0n) {
+      if (mode === 'ceil') q += 1n;
+      else if (mode === 'round' && r * 2n >= d) q += 1n;
+    }
+    return neg ? -q : q;
+  }
+  const QTY_SCALE = 3, MAX_ABS = 10n ** 12n;   // 金額は ±1兆円未満まで
+  /* 明細の検査と金額。返り値 {ok, amount(BigInt), err} */
+  function line(it, mode) {
+    const q = num(it.qty), p = num(it.price);
+    if (q === null) return { ok: false, err: '数量が数ではありません' };
+    if (p === null) return { ok: false, err: '単価が数ではありません' };
+    if (/\./.test(p)) return { ok: false, err: '単価は1円単位で入れてください' };
+    const qs = toScaled(q, QTY_SCALE);
+    if (qs === null) return { ok: false, err: '数量は小数3桁までです' };
+    if (qs < 0n) return { ok: false, err: '数量はマイナスにできません（値引きは単価をマイナスに）' };
+    if (!RATES.includes(+it.rate)) return { ok: false, err: '税率は 10%・8%・対象外 から選んでください' };
+    const amount = div(qs * BigInt(p), 10n ** BigInt(QTY_SCALE), mode);
+    if (amount >= MAX_ABS || amount <= -MAX_ABS) return { ok: false, err: '金額が大きすぎます' };
+    return { ok: true, amount };
+  }
+  /* 書類全体の計算。
+     mode: 'excl'（単価は税抜）| 'incl'（単価は税込）。round: 'floor' | 'round' | 'ceil'
+     インボイスの決まりに合わせ、消費税の端数処理は「税率ごとに1回」だけ行う（明細ごとには丸めない）。
+     明細の金額（数量×単価）に1円未満が出たときは、同じ方法で1円に丸める。 */
+  function compute(doc) {
+    const mode = doc.mode === 'incl' ? 'incl' : 'excl';
+    const round = ['floor', 'round', 'ceil'].includes(doc.round) ? doc.round : 'floor';
+    const lines = [], errors = [];
+    const sums = new Map(RATES.map(r => [r, 0n]));
+    (doc.items || []).forEach((it, i) => {
+      /* 品目も単価も空の行は、まだ書いていない行として無視する（数量は既定で 1 が入っているため見ない） */
+      const blank = !String(it.name ?? '').trim() && !String(it.price ?? '').trim();
+      if (blank) { lines.push({ skip: true }); return; }
+      const r = line(it, round);
+      if (!r.ok) { lines.push({ ok: false, err: r.err }); errors.push({ row: i, err: r.err }); return; }
+      sums.set(+it.rate, sums.get(+it.rate) + r.amount);
+      lines.push({ ok: true, amount: r.amount, rate: +it.rate });
+    });
+    const byRate = [];
+    let base = 0n, tax = 0n, gross = 0n;
+    for (const rate of RATES) {
+      const used = lines.some(l => l.ok && l.rate === rate);
+      if (!used) continue;
+      const s = sums.get(rate);
+      let b, t, g;
+      if (rate === 0) { b = s; t = 0n; g = s; }
+      else if (mode === 'excl') { b = s; t = div(s * BigInt(rate), 100n, round); g = b + t; }
+      else { g = s; t = div(s * BigInt(rate), BigInt(100 + rate), round); b = g - t; }
+      byRate.push({ rate, base: b, tax: t, gross: g });
+      base += b; tax += t; gross += g;
+    }
+    return { mode, round, lines, byRate, base, tax, gross, errors };
+  }
+  /* 登録番号の形式（T＋13桁）。チェックディジットは確かめない */
+  function regOk(s) { return /^T\d{13}$/.test(String(s ?? '').normalize('NFKC').replace(/[\s-]/g, '').toUpperCase()); }
+  function regNorm(s) { return String(s ?? '').normalize('NFKC').replace(/[\s-]/g, '').toUpperCase(); }
+  function yen(v) {             // BigInt / number → "1,234" / "-1,234"
+    const b = typeof v === 'bigint' ? v : BigInt(Math.trunc(Number(v) || 0));
+    const neg = b < 0n, s = (neg ? -b : b).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (neg ? '-' : '') + s;
+  }
+  return { RATES, num, compute, regOk, regNorm, yen, div };
+})();
+window.__inv = INV;
+
+/* ===================== 画面 ===================== */
+const $ = id => document.getElementById(id);
+const KEY = 'seikyu-maker-v1';
+const FIELDS = ['no', 'date', 'due', 'round', 'tdate', 'subject', 'to', 'honor', 'from', 'reg', 'fromInfo', 'bank', 'memo'];
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const addDays = (s, n) => { const [y, m, d] = s.split('-').map(Number); const t = new Date(y, m - 1, d + n); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+const endOfNextMonth = s => { const [y, m] = s.split('-').map(Number); const t = new Date(y, m + 1, 0); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+
+function blankDoc() {
+  const d = today();
+  return { kind: 'invoice', mode: 'excl', round: 'floor', no: '', date: d, due: endOfNextMonth(d), tdate: '', subject: '', to: '', honor: '御中',
+    from: '', reg: '', fromInfo: '', bank: '', memo: '', items: [{ name: '', qty: '1', price: '', rate: 10 }] };
+}
+function sampleDoc() {
+  const d = today();
+  return { kind: 'invoice', mode: 'excl', round: 'floor', no: 'INV-' + d.replace(/-/g, '') + '-01', date: d, due: endOfNextMonth(d),
+    tdate: '2026年11月25日 納品', subject: '業務ツール制作（売上CSVの集計）', to: '株式会社サンプル商事', honor: '御中',
+    from: 'サンプル工房', reg: 'T0000000000000', /* 実在しうる番号を見本に使わない */ fromInfo: '〒000-0000 東京都〇〇区〇〇 1-2-3',
+    bank: '〇〇銀行 〇〇支店 普通 1234567 サンプルコウボウ', memo: 'お振込手数料は御社にてご負担ください。',
+    items: [
+      { name: 'CSV整形・集計ツールの制作', qty: '1', price: '20000', rate: 10 },
+      { name: '打ち合わせ（オンライン）', qty: '1.5', price: '3000', rate: 10 },
+      { name: '会議用のお菓子', qty: '3', price: '398', rate: 8 },
+      { name: '初回割引', qty: '1', price: '-2000', rate: 10 },
+    ] };
+}
+/* 保存データを読む。形が違うものは既定値に置き換える */
+function normalize(o) {
+  const b = blankDoc();
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return b;
+  const s = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
+  const doc = { ...b };
+  doc.kind = o.kind === 'quote' ? 'quote' : 'invoice';
+  doc.mode = o.mode === 'incl' ? 'incl' : 'excl';
+  doc.round = ['floor', 'round', 'ceil'].includes(o.round) ? o.round : 'floor';
+  for (const k of ['no', 'tdate', 'subject', 'to', 'from', 'reg', 'fromInfo', 'bank', 'memo']) doc[k] = s(o[k], 2000);
+  for (const k of ['date', 'due']) doc[k] = /^\d{4}-\d{2}-\d{2}$/.test(o[k]) ? o[k] : (k === 'date' ? b.date : '');
+  doc.honor = ['御中', '様', ''].includes(o.honor) ? o.honor : '御中';
+  doc.items = Array.isArray(o.items) ? o.items.slice(0, 200).filter(x => x && typeof x === 'object').map(x => ({
+    name: s(x.name, 200), qty: s(String(x.qty ?? ''), 30), price: s(String(x.price ?? ''), 30),
+    rate: INV.RATES.includes(+x.rate) ? +x.rate : 10 })) : b.items;
+  if (!doc.items.length) doc.items = b.items;
+  return doc;
+}
+let doc;
+try { doc = normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { doc = blankDoc(); }
+let saveTimer = 0;
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(doc)); } catch (e) {} }, 200); }
+
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function jpDate(s) { if (!s) return ''; const [y, m, d] = s.split('-').map(Number); return `${y}年${m}月${d}日`; }
+const RATE_LABEL = r => r === 0 ? '対象外' : r + '%';
+
+function fillForm() {
+  FIELDS.forEach(k => { $(k).value = doc[k] ?? ''; });
+  document.querySelector(`input[name=kind][value=${doc.kind}]`).checked = true;
+  document.querySelector(`input[name=mode][value=${doc.mode}]`).checked = true;
+  drawItems();
+}
+function drawItems() {
+  const tb = $('items'); tb.innerHTML = '';
+  doc.items.forEach((it, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><input data-k="name" aria-label="品目 ${i + 1}" maxlength="200"></td>
+      <td><input class="q" data-k="qty" inputmode="decimal" aria-label="数量 ${i + 1}"></td>
+      <td><input class="p" data-k="price" inputmode="numeric" aria-label="単価 ${i + 1}"></td>
+      <td><select class="r" data-k="rate" aria-label="税率 ${i + 1}"><option value="10">10%</option><option value="8">8%※</option><option value="0">対象外</option></select></td>
+      <td class="amt"></td>
+      <td><button class="del" type="button" aria-label="${i + 1}行目を消す" title="この行を消す">×</button></td>`;
+    tr.querySelectorAll('[data-k]').forEach(el => {
+      el.value = String(it[el.dataset.k]);
+      el.addEventListener('input', () => { it[el.dataset.k] = el.dataset.k === 'rate' ? +el.value : el.value; update(); });
+    });
+    tr.querySelector('.del').addEventListener('click', () => {
+      doc.items.splice(i, 1);
+      if (!doc.items.length) doc.items.push({ name: '', qty: '1', price: '', rate: 10 });
+      drawItems(); update();
+    });
+    tb.appendChild(tr);
+  });
+  update();
+}
+
+function render(r) {
+  const quote = doc.kind === 'quote';
+  const title = quote ? '御見積書' : '請求書';
+  /* 形式の違う登録番号は書類に載せない（誤った番号の適格請求書を作らないため。編集欄で警告する） */
+  const reg = INV.regOk(doc.reg) ? INV.regNorm(doc.reg) : '';
+  const ok = r.lines.filter(l => l && l.ok);
+  const hasReduced = r.byRate.some(x => x.rate === 8);
+  const unit = doc.mode === 'incl' ? '（税込）' : '（税抜）';
+  let rows = '';
+  doc.items.forEach((it, i) => {
+    const l = r.lines[i];
+    if (!l || l.skip) return;
+    if (!l.ok) { rows += `<tr><td>${esc(it.name)}</td><td class="c" colspan="4" style="color:#b5462f">（入力を確かめてください: ${esc(l.err)}）</td></tr>`; return; }
+    rows += `<tr><td>${esc(it.name)}${l.rate === 8 ? ' ※' : ''}</td><td class="n">${esc(INV.num(it.qty))}</td>`
+      + `<td class="n">${INV.yen(BigInt(INV.num(it.price)))}</td><td class="c">${RATE_LABEL(l.rate)}</td><td class="n">${INV.yen(l.amount)}</td></tr>`;
+  });
+  if (!rows) rows = '<tr><td colspan="5" class="c" style="color:#888">明細を入れてください</td></tr>';
+  let rateRows = '';
+  for (const x of r.byRate) {
+    if (x.rate === 0) rateRows += `<tr><th>対象外・非課税</th><td>${INV.yen(x.gross)}円</td><td>—</td><td>${INV.yen(x.gross)}円</td></tr>`;
+    else rateRows += `<tr><th>${x.rate}%対象${x.rate === 8 ? '（軽減税率）' : ''}</th><td>${INV.yen(x.base)}円</td><td>${INV.yen(x.tax)}円</td><td>${INV.yen(x.gross)}円</td></tr>`;
+  }
+  rateRows += `<tr class="grand"><th>合計</th><td>${INV.yen(r.base)}円</td><td>${INV.yen(r.tax)}円</td><td>${INV.yen(r.gross)}円</td></tr>`;
+  const issuer = `<div class="iname">${esc(doc.from) || '（発行者の名前）'}</div>`
+    + (reg ? `<div>登録番号: ${esc(reg)}</div>` : '')
+    + (doc.fromInfo.trim() ? `<div>${esc(doc.fromInfo)}</div>` : '');
+  $('paper').innerHTML = `
+    <h1 class="doc-title">${title}</h1>
+    <div class="doc-head">
+      <div class="to"><span class="name">${esc(doc.to) || '　'}　${esc(doc.honor)}</span>
+        ${doc.subject.trim() ? `<div style="margin-top:3mm">件名: ${esc(doc.subject)}</div>` : ''}</div>
+      <div class="meta">
+        ${doc.no.trim() ? `<div>No. ${esc(doc.no)}</div>` : ''}
+        <div>${quote ? '見積日' : '請求日'}: ${jpDate(doc.date)}</div>
+        ${doc.tdate.trim() ? `<div>${quote ? '納期' : '取引年月日'}: ${esc(doc.tdate)}</div>` : ''}
+        ${doc.due ? `<div>${quote ? '有効期限' : 'お支払期限'}: ${jpDate(doc.due)}</div>` : ''}
+      </div>
+    </div>
+    <div class="issuer">${issuer}</div>
+    <p class="lead">${quote ? '下記のとおり、お見積り申し上げます。' : '下記のとおり、ご請求申し上げます。'}</p>
+    <div class="total-box"><span class="lb">${quote ? 'お見積金額' : 'ご請求金額'}</span><span class="v">¥${INV.yen(r.gross)}-</span><span class="lb">（税込）</span></div>
+    <table class="lines">
+      <thead><tr><th style="width:46%">品目</th><th>数量</th><th>単価${unit}</th><th>税率</th><th>金額${unit}</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    ${hasReduced ? '<div class="mark-note">※ は軽減税率（8%）の対象です。</div>' : ''}
+    <div class="sum"><table class="rates">
+      <thead><tr><th>税率の区分</th><th style="text-align:right">税抜金額</th><th style="text-align:right">消費税</th><th style="text-align:right">税込金額</th></tr></thead>
+      <tbody>${rateRows}</tbody></table></div>
+    <div class="foot">
+      ${!quote && doc.bank.trim() ? `<div class="box"><b>お振込先</b>${esc(doc.bank)}</div>` : ''}
+      ${doc.memo.trim() ? `<div class="box"><b>備考</b>${esc(doc.memo)}</div>` : ''}
+    </div>`;
+}
+
+function update() {
+  doc.kind = document.querySelector('input[name=kind]:checked').value;
+  doc.mode = document.querySelector('input[name=mode]:checked').value;
+  FIELDS.forEach(k => { doc[k] = $(k).value; });
+  const r = INV.compute(doc);
+  // 明細の金額欄と、入力の誤り
+  const trs = $('items').children;
+  r.lines.forEach((l, i) => {
+    const tr = trs[i]; if (!tr) return;
+    tr.querySelector('.amt').textContent = l.ok ? INV.yen(l.amount) : '';
+    const bad = l.ok === false;
+    tr.querySelectorAll('input').forEach(el => el.classList.toggle('bad', bad && el.dataset.k !== 'name'));
+  });
+  $('items-msg').innerHTML = r.errors.length
+    ? r.errors.map(e => `<div class="warn">${e.row + 1}行目: ${esc(e.err)}</div>`).join('') : '';
+  $('price-h').textContent = doc.mode === 'incl' ? '単価（税込）' : '単価（税抜）';
+  $('due-label').textContent = doc.kind === 'quote' ? '有効期限' : 'お支払期限';
+  $('bank-wrap').style.display = doc.kind === 'quote' ? 'none' : '';
+  // 登録番号
+  const reg = doc.reg.trim();
+  const rm = $('reg-msg');
+  if (!reg) { rm.className = 'hint'; rm.textContent = '「T」と13桁の数字。登録していない場合は空欄（その場合、この書類は適格請求書になりません）。'; }
+  else if (INV.regOk(reg)) { rm.className = 'hint'; rm.textContent = '形式はOKです（T＋13桁）。番号が正しいかは、国税庁の公表サイトで確かめられます。'; }
+  else { rm.className = 'warn'; rm.textContent = '形式が違います。「T」に続けて13桁の数字を入れてください（直すまで書類には載せません）。'; }
+  $('tdate-label').textContent = doc.kind === 'quote' ? '納期（任意）' : '取引年月日（納品日・期間）';
+  const tm = $('tdate-msg');
+  if (doc.kind === 'invoice' && !doc.tdate.trim()) { tm.className = 'warn'; tm.textContent = 'インボイスでは取引年月日の記載が要ります。ここに書くか、品目に日付を入れてください。'; }
+  else { tm.className = 'hint'; tm.textContent = ''; }
+  render(r);
+  /* 印刷で PDF にするとき、題名がファイル名の候補になる。長すぎないように切る */
+  document.title = ((doc.kind === 'quote' ? '見積書' : '請求書') + (doc.no ? '_' + doc.no : '') + (doc.to ? '_' + doc.to : '')).slice(0, 60);
+  save();
+}
+
+FIELDS.forEach(k => $(k).addEventListener('input', update));
+document.querySelectorAll('input[name=kind],input[name=mode]').forEach(el => el.addEventListener('change', update));
+$('btn-add').addEventListener('click', () => {
+  doc.items.push({ name: '', qty: '1', price: '', rate: 10 });
+  drawItems();
+  const inputs = $('items').querySelectorAll('input[data-k=name]'); inputs[inputs.length - 1].focus();
+});
+$('btn-new').addEventListener('click', () => {
+  if (!confirm('今の内容を消して、新しく作りますか？')) return;
+  doc = blankDoc(); fillForm();
+});
+$('btn-sample').addEventListener('click', () => {
+  if (doc.items.some(x => x.name || x.price) && !confirm('今の内容を、見本で置き換えますか？')) return;
+  doc = sampleDoc(); fillForm();
+});
+$('btn-print').addEventListener('click', () => window.print());
+/* 画面が狭いときは、書類（A4幅）を縮めて見せる。印刷には影響しない */
+function fit() {
+  const p = $('paper'), wrap = p.parentElement;
+  p.style.transform = ''; p.classList.remove('scaled'); wrap.style.height = '';
+  const s = Math.min(1, wrap.clientWidth / p.offsetWidth);
+  if (s < 1) { p.classList.add('scaled'); p.style.transform = `scale(${s})`; wrap.style.height = Math.ceil(p.offsetHeight * s) + 'px'; }
+}
+addEventListener('resize', fit);
+const _render = render;
+render = r => { _render(r); fit(); };
+fillForm();
+</script>
+</body>
+</html>

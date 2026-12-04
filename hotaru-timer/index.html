@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self'; child-src 'self'; worker-src 'self' blob:; manifest-src 'self'; connect-src 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>蛍の集中タイマー</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#05060f;color:#f1ece4;font-family:"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP",serif;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;display:block}
+#ui{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none}
+#mode{font-size:clamp(14px,1.6vw,18px);letter-spacing:.6em;padding-left:.6em;opacity:.7;margin-bottom:.4em}
+#time{font-size:clamp(56px,10vw,120px);font-weight:300;letter-spacing:.06em;font-variant-numeric:tabular-nums;text-shadow:0 0 30px rgba(210,255,150,.25)}
+#time.break{text-shadow:0 0 30px rgba(255,150,200,.3)}
+#ctrl{margin-top:1.1em;display:flex;gap:.7em;justify-content:center;pointer-events:auto}
+button{font:inherit;color:#f1ece4;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:.45em 1.3em;letter-spacing:.2em;cursor:pointer;transition:background .3s,border-color .3s}
+button:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35)}
+button:focus-visible{outline:2px solid rgba(210,255,150,.6);outline-offset:3px}
+#main{min-width:7em}
+#presets{margin-top:.9em;display:flex;gap:.5em;justify-content:center;pointer-events:auto}
+#presets button{font-size:12px;padding:.3em .9em;opacity:.6;letter-spacing:.1em}
+#presets button.on{opacity:1;border-color:rgba(210,255,150,.6)}
+#today{position:fixed;left:0;right:0;bottom:16px;text-align:center;font-size:13px;letter-spacing:.2em;opacity:.6;pointer-events:none}
+#keys{position:fixed;left:18px;top:14px;font-size:12px;opacity:.35;letter-spacing:.08em;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="keys">Space 開始/一時停止 ・ R 戻す ・ 1/2/3 長さ ・ M 音</div>
+<div id="ui">
+  <div id="mode">集中</div>
+  <div id="time">25:00</div>
+  <div id="ctrl"><button id="main">はじめる</button><button id="reset">戻す</button></div>
+  <div id="presets">
+    <button data-f="15" data-b="3">15分</button>
+    <button data-f="25" data-b="5">25分</button>
+    <button data-f="50" data-b="10">50分</button>
+  </div>
+</div>
+<div id="today"></div>
+<script>
+"use strict";
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const KEY = 'hotaru-timer-v1';
+
+// ?speed=60 で時間を60倍速に（確認用）
+const SPEED = (() => { const v = parseFloat(new URLSearchParams(location.search).get('speed')); return isFinite(v) && v > 0 ? Math.min(v, 3600) : 1; })();
+const T0 = Date.now();
+const clock = () => T0 + (Date.now() - T0) * SPEED;
+
+// ---------- 状態 ----------
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+let store = { date: todayStr(), done: [], focus: 25, brk: 5 };
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && typeof s === 'object') store = { ...store, ...s }; } catch (e) {}
+// 保存データの形を正規化（手で壊された値でも止まらないように）
+const PRESET = { 15: 3, 25: 5, 50: 10 };
+if (!PRESET[store.focus]) store.focus = 25;
+store.brk = PRESET[store.focus];
+store.done = (Array.isArray(store.done) ? store.done : [])
+  .filter(d => d && typeof d === 'object' && isFinite(d.min))
+  .map(d => ({ min: +d.min, hue: isFinite(d.hue) ? +d.hue : 335, seed: isFinite(d.seed) ? +d.seed : Math.random() }));
+if (store.date !== todayStr()) { store.date = todayStr(); store.done = []; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
+
+let mode = 'focus', running = false, endAt = 0, remain = store.focus * 60000;
+const total = () => (mode === 'focus' ? store.focus : store.brk) * 60000;
+const left = () => running ? Math.max(0, endAt - clock()) : remain;
+const progress = () => 1 - left() / total();
+
+// ---------- 音 ----------
+let AC = null, out, muted = false;
+function audio() {
+  if (!AC) {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    out = AC.createGain(); out.gain.value = 0.8; out.connect(AC.destination);
+    const dl = AC.createDelay(), fb = AC.createGain(), lp = AC.createBiquadFilter();
+    dl.delayTime.value = 0.35; fb.gain.value = 0.35; lp.type = 'lowpass'; lp.frequency.value = 1800;
+    out.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(AC.destination);
+  }
+  if (AC.state === 'suspended') AC.resume();
+}
+function note(semi, delay, vol) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay, f = 293.66 * Math.pow(2, semi / 12);
+  [[1, vol], [2.003, vol * 0.2]].forEach(([m, v]) => {
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.frequency.value = f * m;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 3 / m);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + 3.1);
+  });
+}
+const tune = seq => seq.forEach((s, i) => note(s, i * 0.18, 0.28));
+
+// ---------- 画面 ----------
+let W, H, R, stars = [], reeds = [];
+function resize() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight; R = Math.min(W, H) * 0.26;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  stars = Array.from({ length: Math.round(W * H / 6000) }, () => ({ x: rnd(0, W), y: rnd(0, H * 0.75), r: rnd(0.2, 1.2), p: rnd(0, 6.28), s: rnd(0.4, 1.8) }));
+  reeds = Array.from({ length: Math.round(W / 9) }, () => ({ x: rnd(0, W), h: rnd(H * 0.04, H * 0.16), l: rnd(-0.3, 0.3), p: rnd(0, 6.28) }));
+}
+addEventListener('resize', resize);
+
+function glowSprite(r, g, b) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, `rgba(${r},${g},${b},1)`); gr.addColorStop(0.22, `rgba(${r},${g},${b},.45)`); gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return c;
+}
+const FLY = glowSprite(210, 255, 140), PINK = glowSprite(255, 140, 195);
+
+// 蛍: 集中が進むほど、輪のまわりに集まってくる
+const MAXF = 64;
+const flies = Array.from({ length: MAXF }, (_, i) => ({
+  a: rnd(0, 6.28), w: rnd(0.0008, 0.0022) * (Math.random() < 0.5 ? -1 : 1), rr: rnd(1.15, 2.1),
+  wob: rnd(0, 6.28), ph: rnd(0, 6.28), sp: rnd(0.6, 1.5), vis: 0, order: i,
+  x: -1, y: -1 // 最初に見えるとき画面のどこかに置く
+}));
+// 休憩中は花びらが舞う
+const petals = [];
+// 今日咲いた花（完了した集中の数）
+let bloomAnim = -1, bloomAt = 0;
+const sparks = [];
+
+function petalPath(L, w, seed) {
+  ctx.beginPath(); ctx.moveTo(0, 0);
+  ctx.bezierCurveTo(-w * 0.12, -L * 0.35, -w * 1.05, -L * 0.55, -w, -L * 0.88);
+  for (let i = 0; i <= 13; i++) {
+    const t = i / 13, px = -w + t * w * 2, arc = -L * (0.88 + 0.14 * Math.sin(Math.PI * t));
+    const j = Math.sin(seed * 97 + i * 12.9898) * 0.5 + 0.5;
+    ctx.lineTo(px, arc + (i % 2 ? (0.07 + 0.08 * j) * L : 0));
+  }
+  ctx.bezierCurveTo(w * 1.05, -L * 0.55, w * 0.12, -L * 0.35, 0, 0); ctx.closePath();
+}
+function flower(x, y, L, hue, s, seed) {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.3 * s;
+  ctx.drawImage(PINK, x - L * 2.5, y - L * 2.5, L * 5, L * 5); ctx.restore();
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.rotate(seed * 6.28);
+  const gr = ctx.createRadialGradient(0, 0, L * 0.1, 0, 0, L * 1.05);
+  gr.addColorStop(0, `hsl(${hue},75%,30%)`); gr.addColorStop(0.4, `hsl(${hue},78%,52%)`); gr.addColorStop(1, `hsl(${hue + 4},70%,80%)`);
+  ctx.fillStyle = gr;
+  for (let k = 0; k < 5; k++) { ctx.save(); ctx.rotate(k * Math.PI * 0.4); petalPath(L, L * 0.42, seed + k); ctx.fill(); ctx.restore(); }
+  ctx.beginPath();
+  for (let i = 0; i <= 30; i++) { const a = i / 30 * 6.283, r = L * (i % 2 ? 0.22 : 0.33); i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(r, 0); }
+  ctx.fillStyle = `hsla(${hue - 8},72%,28%,.88)`; ctx.fill();
+  ctx.fillStyle = `hsl(${hue},40%,90%)`; ctx.beginPath(); ctx.arc(0, 0, L * 0.07, 0, 6.28); ctx.fill();
+  ctx.restore();
+}
+const easeBack = t => { const c = 1.5; t -= 1; return 1 + (c + 1) * t * t * t + c * t * t; };
+
+function draw(t) {
+  const cx = W / 2, cy = H / 2, p = clamp(progress(), 0, 1), isF = mode === 'focus';
+  // 空
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.8);
+  g.addColorStop(0, isF ? '#101634' : '#1d1230'); g.addColorStop(1, '#03040b');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#fff';
+  for (const s of stars) { ctx.globalAlpha = 0.25 + 0.6 * Math.pow(Math.sin(t * 0.001 * s.s + s.p) * 0.5 + 0.5, 2); ctx.fillRect(s.x, s.y, s.r, s.r); }
+  ctx.globalAlpha = 1;
+  // 輪
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.stroke();
+  if (p > 0.0005) {
+    const col = isF ? '210,255,150' : '255,150,200';
+    const a0 = -Math.PI / 2, a1 = a0 + p * 6.283;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    [[10, .05], [5, .12], [2, .85]].forEach(([lw, al]) => {
+      ctx.strokeStyle = `rgba(${col},${al})`; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(cx, cy, R, a0, a1); ctx.stroke();
+    });
+    const hx = cx + Math.cos(a1) * R, hy = cy + Math.sin(a1) * R, hr = 16 + 4 * Math.sin(t * 0.004);
+    ctx.globalAlpha = running ? 1 : 0.5;
+    ctx.drawImage(isF ? FLY : PINK, hx - hr, hy - hr, hr * 2, hr * 2);
+    ctx.restore();
+  }
+  // 葦のシルエット
+  ctx.strokeStyle = 'rgba(10,14,16,.95)'; ctx.lineWidth = 1.6;
+  for (const r of reeds) {
+    const sw = Math.sin(t * 0.0009 + r.p) * 4;
+    ctx.beginPath(); ctx.moveTo(r.x, H); ctx.quadraticCurveTo(r.x + r.l * r.h * 0.3, H - r.h * 0.5, r.x + r.l * r.h + sw, H - r.h); ctx.stroke();
+  }
+  // 蛍
+  const want = isF ? 5 + Math.floor(p * (MAXF - 5)) : 5;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const f of flies) {
+    f.vis += ((f.order < want ? 1 : 0) - f.vis) * 0.02;
+    if (f.vis < 0.01) continue;
+    if (f.x < 0) { f.x = rnd(0, W); f.y = rnd(H * 0.2, H); }
+    f.a += f.w * (running ? 1 : 0.4) * 16; f.wob += 0.01;
+    const rr = R * (f.rr + Math.sin(f.wob) * 0.12);
+    const tx = cx + Math.cos(f.a) * rr, ty = cy + Math.sin(f.a) * rr * 0.78;
+    f.x += (tx - f.x) * 0.02; f.y += (ty - f.y) * 0.02;
+    const b = Math.pow(Math.sin(t * 0.0017 * f.sp + f.ph) * 0.5 + 0.5, 3);
+    ctx.globalAlpha = f.vis * (0.12 + 0.88 * b) * (isF ? 1 : 0.5);
+    const r = 9 + 13 * b;
+    ctx.drawImage(FLY, f.x - r, f.y - r, r * 2, r * 2);
+  }
+  ctx.restore();
+  // 休憩の花びら
+  if (!isF && running && Math.random() < 0.08 && petals.length < 80)
+    petals.push({ x: rnd(-50, W), y: -20, vx: rnd(0.2, 0.8), vy: rnd(0.4, 1), rot: rnd(0, 6.28), vr: rnd(-0.03, 0.03), fl: rnd(0, 6.28), vf: rnd(0.04, 0.1), s: rnd(5, 9) });
+  for (let i = petals.length - 1; i >= 0; i--) {
+    const q = petals[i];
+    q.x += q.vx + Math.sin(q.fl) * 0.4; q.y += q.vy; q.rot += q.vr; q.fl += q.vf;
+    if (q.y > H + 20) { petals.splice(i, 1); continue; }
+    ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.rot); ctx.scale(1, Math.sin(q.fl));
+    ctx.fillStyle = 'hsla(335,75%,75%,.85)';
+    ctx.beginPath(); ctx.moveTo(0, q.s * .6); ctx.quadraticCurveTo(-q.s * .9, 0, -q.s * .5, -q.s * .6);
+    ctx.lineTo(-q.s * .2, -q.s * .4); ctx.lineTo(0, -q.s * .65); ctx.lineTo(q.s * .2, -q.s * .4); ctx.lineTo(q.s * .5, -q.s * .6);
+    ctx.quadraticCurveTo(q.s * .9, 0, 0, q.s * .6); ctx.fill(); ctx.restore();
+  }
+  // 今日咲いた花
+  const n = store.done.length, L = Math.min(16, W / Math.max(n, 1) / 3.2), gap = L * 2.8;
+  const y0 = H - 58, x0 = cx - (n - 1) * gap / 2;
+  store.done.forEach((d, i) => {
+    let s = 1;
+    if (i === bloomAnim) s = easeBack(clamp((t - bloomAt) / 1400, 0, 1));
+    if (s > 0.01) flower(x0 + i * gap, y0, L, d.hue, s, d.seed);
+  });
+  // 完了の火花
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i]; s.x += s.vx; s.y += s.vy; s.vy += 0.01; s.vx *= 0.98; s.vy *= 0.98; s.life -= 0.012;
+    if (s.life <= 0) { sparks.splice(i, 1); continue; }
+    ctx.globalAlpha = s.life; const r = 8 * s.life + 3;
+    ctx.drawImage(s.pink ? PINK : FLY, s.x - r, s.y - r, r * 2, r * 2);
+  }
+  ctx.restore();
+}
+
+// ---------- 進行 ----------
+const fmt = ms => { const s = Math.ceil(ms / 1000), m = Math.floor(s / 60); return `${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+function render() {
+  const l = left(), label = mode === 'focus' ? '集中' : '休憩';
+  $('time').textContent = fmt(l);
+  $('time').className = mode === 'focus' ? '' : 'break';
+  $('mode').textContent = label + (running ? '' : (l < total() ? '・一時停止中' : ''));
+  $('main').textContent = running ? '一時停止' : (l < total() ? 'つづける' : (mode === 'focus' ? 'はじめる' : '休憩する'));
+  document.title = running || l < total() ? `${fmt(l)} ${label} ・ 蛍の集中タイマー` : '蛍の集中タイマー';
+  const n = store.done.length, mins = store.done.reduce((a, d) => a + d.min, 0);
+  $('today').textContent = n ? `今日咲いた花　${n}　（集中 ${mins} 分）` : '集中を1回終えるごとに、撫子が1輪咲きます';
+  document.querySelectorAll('#presets button').forEach(b => b.classList.toggle('on', +b.dataset.f === store.focus));
+}
+function start() { if (running) return; audio(); endAt = clock() + remain; running = true; render(); }
+function pause() { if (!running) return; remain = left(); running = false; render(); }
+function toggle() { running ? pause() : start(); }
+function reset() { running = false; mode = 'focus'; remain = total(); petals.length = 0; render(); }
+function burst(pink) {
+  const cx = W / 2, cy = H / 2;
+  for (let i = 0; i < 40; i++) { const a = rnd(0, 6.28), v = rnd(0.6, 3); sparks.push({ x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, pink }); }
+}
+function finish(t) {
+  if (mode === 'focus') {
+    if (store.date !== todayStr()) { store.date = todayStr(); store.done = []; }
+    store.done.push({ min: store.focus, hue: rnd(320, 350), seed: Math.random() });
+    if (store.done.length > 40) store.done.shift();
+    save(); bloomAnim = store.done.length - 1; bloomAt = t;
+    burst(false); tune([0, 2, 5, 7, 9, 12]);
+    mode = 'break'; remain = total(); running = false; start(); // 休憩は自動で始める
+  } else {
+    burst(true); tune([12, 9, 7]);
+    mode = 'focus'; remain = total(); running = false; petals.length = 0; // 次の集中は自分で始める
+  }
+  render();
+}
+function setPreset(f, b) {
+  if (running && !confirm('タイマーが動いています。長さを変えて最初からにしますか？')) return;
+  store.focus = f; store.brk = b; save(); reset();
+}
+
+let lastSec = -1;
+function frame(t) {
+  if (running && left() <= 0) finish(t);
+  const s = Math.ceil(left() / 1000);
+  if (s !== lastSec) { lastSec = s; render(); }
+  draw(t);
+  requestAnimationFrame(frame);
+}
+// 裏のタブでも時間どおりに終わるように（rAF が止まっても setInterval で確認）
+setInterval(() => {
+  if (running && left() <= 0) finish(performance.now());
+  if (store.date !== todayStr() && !running) { store.date = todayStr(); store.done = []; save(); }
+  render(); // 背面タブでもタイトルの残り時間を進める
+}, 1000);
+
+$('main').addEventListener('click', toggle);
+$('reset').addEventListener('click', reset);
+document.querySelectorAll('#presets button').forEach(b => b.addEventListener('click', () => setPreset(+b.dataset.f, +b.dataset.b)));
+addEventListener('keydown', e => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; // 長押し・ショートカット(Ctrl+R等)は無視
+  if (e.code === 'Space') { e.preventDefault(); toggle(); } // どのボタンにフォーカスがあっても開始/一時停止
+  else if (e.code === 'KeyR') reset();
+  else if (e.code === 'Digit1') setPreset(15, 3);
+  else if (e.code === 'Digit2') setPreset(25, 5);
+  else if (e.code === 'Digit3') setPreset(50, 10);
+  else if (e.code === 'KeyM') { audio(); muted = !muted; }
+});
+
+resize(); remain = total(); render();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

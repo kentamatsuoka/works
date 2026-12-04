@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self'; child-src 'self'; worker-src 'self' blob:; manifest-src 'self'; connect-src 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>蛍火 HOTARUBI — ひとつの灯りで、夜を咲かせる</title>
+<meta name="description" content="一度だけタップして、蛍から蛍へ光をつなぐ連鎖パズル。30ステージと、毎日ひとつの『今日の一手』。">
+<meta name="theme-color" content="#070a1a">
+<style>
+  :root{
+    --ink:#f3ecff; --dim:#a99fc4; --gold:#ffe39a; --pink:#ff9fc6; --line:rgba(255,255,255,.14);
+    --panel:rgba(14,12,34,.72); --mincho:"Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP",serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  [hidden]{display:none!important}
+  html,body{margin:0;height:100%;background:#070a1a;color:var(--ink);overflow:hidden;
+    font-family:system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;user-select:none;-webkit-user-select:none}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  button{font:inherit;color:inherit;cursor:pointer}
+  .screen{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:24px;
+    background:radial-gradient(ellipse at 50% 40%,rgba(10,8,30,.25),rgba(5,4,16,.7));z-index:10}
+  .screen.on{display:flex;animation:fade .45s ease}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .card{width:min(440px,100%);text-align:center;padding:30px 26px 24px;border-radius:22px;background:var(--panel);
+    border:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    box-shadow:0 20px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06)}
+  .logo{font-family:var(--mincho);font-weight:600;font-size:clamp(64px,17vw,104px);letter-spacing:.08em;line-height:1;margin:0;
+    background:linear-gradient(180deg,#fff8d6 0%,#ffe39a 45%,#ff9fc6 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 18px rgba(255,220,140,.45))}
+  .sub{font-size:12px;letter-spacing:.42em;color:var(--dim);margin:10px 0 4px;text-indent:.42em}
+  .tag{font-family:var(--mincho);font-size:16px;color:#e9dcff;margin:12px 0 26px;letter-spacing:.06em}
+  .btn{display:block;width:100%;margin:10px 0;padding:14px 18px;border-radius:14px;border:1px solid var(--line);
+    background:rgba(255,255,255,.06);font-size:17px;letter-spacing:.08em;transition:transform .12s,background .2s,border-color .2s}
+  .btn:hover{background:rgba(255,255,255,.12);border-color:rgba(255,227,154,.45)}
+  .btn:active{transform:scale(.97)}
+  .btn.main{background:linear-gradient(180deg,rgba(255,227,154,.28),rgba(255,159,198,.18));border-color:rgba(255,227,154,.55);font-weight:600}
+  .btn small{display:block;font-size:11px;color:var(--dim);letter-spacing:.04em;margin-top:3px;font-weight:400}
+  .row{display:flex;gap:10px}.row .btn{flex:1}
+  .mini{background:none;border:none;color:var(--dim);font-size:13px;padding:8px;margin-top:6px}
+  .mini:hover{color:var(--ink)}
+  h2{font-family:var(--mincho);font-weight:600;font-size:30px;margin:0 0 6px;letter-spacing:.1em}
+  .muted{color:var(--dim);font-size:13px;line-height:1.7}
+  .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;margin:18px 0 8px}
+  .lv{aspect-ratio:1;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);display:flex;flex-direction:column;
+    align-items:center;justify-content:center;font-size:17px;font-weight:600;gap:2px;padding:0}
+  .lv:hover:not(:disabled){border-color:rgba(255,227,154,.6);background:rgba(255,227,154,.1)}
+  .lv:disabled{opacity:.28;cursor:default}
+  .lv .st{font-size:9px;letter-spacing:1px;color:var(--gold);font-weight:400;height:11px}
+  .stars{font-size:40px;letter-spacing:.12em;margin:10px 0 2px;color:rgba(255,255,255,.14)}
+  .stars b{color:var(--gold);text-shadow:0 0 16px rgba(255,220,140,.8);font-weight:400;display:inline-block;animation:pop .5s cubic-bezier(.2,1.6,.4,1) both}
+  .stars b:nth-child(2){animation-delay:.15s}.stars b:nth-child(3){animation-delay:.3s}
+  @keyframes pop{from{transform:scale(0) rotate(-40deg);opacity:0}to{transform:none;opacity:1}}
+  .big{font-size:44px;font-family:var(--mincho);margin:6px 0 0}
+  .stats{display:flex;justify-content:center;gap:22px;margin:12px 0 18px;font-size:13px;color:var(--dim)}
+  .stats b{display:block;font-size:22px;color:var(--ink);font-weight:600}
+  #hud{position:fixed;left:0;right:0;top:0;display:none;align-items:center;gap:14px;padding:max(12px,env(safe-area-inset-top)) 16px 10px;z-index:5;pointer-events:none;
+    background:linear-gradient(rgba(5,4,16,.55),transparent)}
+  #hud.on{display:flex}
+  #hud .lvl{font-family:var(--mincho);font-size:18px;letter-spacing:.08em;min-width:84px}
+  #hud .prog{flex:1;max-width:420px;margin:0 auto}
+  #hud .nums{font-size:13px;color:var(--dim);text-align:center;margin-bottom:5px}
+  #hud .nums b{color:var(--ink);font-size:17px}
+  .bar{position:relative;height:6px;border-radius:6px;background:rgba(255,255,255,.1);overflow:visible}
+  .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:linear-gradient(90deg,#ffe39a,#ff9fc6);width:0;transition:width .15s;box-shadow:0 0 12px rgba(255,210,150,.6)}
+  .bar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:#fff;border-radius:2px;box-shadow:0 0 6px #fff}
+  #hud .score{min-width:84px;text-align:right;font-size:13px;color:var(--dim)}
+  #hud .score b{display:block;color:var(--ink);font-size:17px}
+  #menuBtn{pointer-events:auto;background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:10px;width:38px;height:38px;font-size:16px}
+  #hint{position:fixed;left:0;right:0;bottom:max(26px,env(safe-area-inset-bottom));text-align:center;font-family:var(--mincho);font-size:17px;letter-spacing:.16em;
+    color:#fff6d8;text-shadow:0 0 14px rgba(255,220,140,.7);pointer-events:none;z-index:4;opacity:0;transition:opacity .4s}
+  #hint.on{opacity:1;animation:breathe 2.4s ease-in-out infinite}
+  @keyframes breathe{50%{opacity:.45}}
+  #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:rgba(20,16,44,.92);border:1px solid var(--line);padding:10px 18px;border-radius:12px;
+    font-size:14px;z-index:30;opacity:0;transition:opacity .3s;pointer-events:none}
+  #toast.on{opacity:1}
+  #adCover{position:fixed;inset:0;z-index:40;background:#000;display:none;align-items:center;justify-content:center;color:#888;font-size:14px}
+  #adCover.on{display:flex}
+  .share{white-space:pre-line;font-size:13px;line-height:1.6;background:rgba(0,0,0,.25);border-radius:12px;padding:10px 12px;margin:0 0 12px;text-align:left;color:#e9dcff}
+  .how{text-align:left;font-size:14px;line-height:1.85;margin:14px 0 18px;padding-left:1.2em}
+  .how li{margin:4px 0}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div class="lvl" id="hudLvl">第一夜</div>
+  <div class="prog">
+    <div class="nums" id="hudNums"><b>0</b> / 0</div>
+    <div class="bar"><i id="hudBar"></i><u id="hudReq"></u></div>
+  </div>
+  <div class="score" id="hudScore"><b>0</b>score</div>
+  <button id="menuBtn" aria-label="menu">☰</button>
+</div>
+<div id="hint"></div>
+<div id="toast"></div>
+<div id="adCover">Advertisement</div>
+
+<section class="screen on" id="scTitle">
+  <div class="card">
+    <h1 class="logo">蛍火</h1>
+    <div class="sub">HOTARUBI</div>
+    <p class="tag" data-t="tagline"></p>
+    <button class="btn main" id="bPlay"></button>
+    <button class="btn" id="bDaily"></button>
+    <button class="btn" id="bLevels"></button>
+    <div class="row">
+      <button class="mini" id="bHow"></button>
+      <button class="mini" id="bMute"></button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="scLevels">
+  <div class="card">
+    <h2 data-t="levels"></h2>
+    <div class="muted" id="starTotal"></div>
+    <div class="grid" id="grid"></div>
+    <button class="mini" data-back></button>
+  </div>
+</section>
+
+<section class="screen" id="scHow">
+  <div class="card">
+    <h2 data-t="how"></h2>
+    <ol class="how" id="howList"></ol>
+    <button class="btn main" data-back></button>
+  </div>
+</section>
+
+<section class="screen" id="scResult">
+  <div class="card">
+    <h2 id="rTitle"></h2>
+    <div class="stars" id="rStars"></div>
+    <div class="stats" id="rStats"></div>
+    <div class="share" id="rShare" hidden></div>
+    <button class="btn main" id="rNext"></button>
+    <button class="btn" id="rReward" hidden></button>
+    <div class="row">
+      <button class="btn" id="rRetry"></button>
+      <button class="btn" id="rMenu"></button>
+    </div>
+  </div>
+</section>
+
+<script>
+'use strict';
+/* =========================================================================
+   蛍火 HOTARUBI  — one-tap chain-reaction puzzle. Single file, no deps.
+   Portal build: load https://sdk.crazygames.com/crazygames-sdk-v3.js in a script tag
+   before this script; the Ads adapter below picks it up automatically.
+   ========================================================================= */
+const params = new URLSearchParams(location.search);
+const num = (k, d) => { const v = Number(params.get(k)); return params.has(k) && Number.isFinite(v) ? v : d; };
+const SPEED = Math.min(Math.max(num('speed', 1), 0.1), 50);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+/* ---------- i18n ---------- */
+const LANG = ((params.get('lang') || navigator.language || 'ja') + '').toLowerCase().startsWith('ja') ? 'ja' : 'en';
+const KANJI = ['零','一','二','三','四','五','六','七','八','九','十'];
+function kanjiNum(n){ if(n<=10) return KANJI[n]; const t=Math.floor(n/10), o=n%10; return (t>1?KANJI[t]:'')+'十'+(o?KANJI[o]:''); }
+const STR = {
+  ja:{tagline:'ひとつの灯りで、夜を咲かせる。', play:'はじめる', cont:n=>`つづきから（第${kanjiNum(n)}夜）`, daily:'今日の一手', dailySub:'同じ日付なら同じ夜。記録は1日1回。',
+    levels:'夜をえらぶ', how:'遊び方', muteOn:'♪ 音：あり', muteOff:'♪ 音：なし', back:'もどる', ok:'わかった',
+    howList:['夜に一度だけ、好きな場所をタップして灯りをともす。','灯りに触れた蛍は光り、まわりの蛍へ火を移す。','白い印まで灯せたら、その夜は明ける。',
+      '<span class="dot" style="background:#ffd36b"></span>大きな蛍は、広く灯す。','<span class="dot" style="background:#8ff0ff"></span>青い蛍は、すばやく飛ぶ。','<span class="dot" style="background:#ff8fbd"></span>撫子の蛍は、花を咲かせて得点が増える。','集めた星の数だけ、庭に撫子が咲いていく。'],
+    night:n=>`第${kanjiNum(n)}夜`, dailyName:'今日の一手', tapHint:'一度だけ、灯りをともす', clear:'夜が明けた', fail:'あと少し…', lit:'灯した', need:'必要', chain:'最大連鎖', score:'得点',
+    next:'次の夜へ', retry:'もう一度', menu:'メニュー', reward:'広告を見て、もう一手', share:'結果をコピー', shared:'コピーしました', allClear:'すべての夜が明けた',
+    starTotal:(s,m)=>`集めた星 ${s} / ${m}`, dailyDone:'今日の記録', dailyPractice:'（練習：記録は最初の一回のみ）', chainPop:n=>`${n}連鎖`, bloom:'撫子',
+    shareHead:d=>`蛍火 今日の一手 ${d}`, shareLit:(a,b,p)=>`🌸 ${a}/${b} 灯した（${p}%）`, shareChain:n=>`🔗 最大 ${n} 連鎖`},
+  en:{tagline:'One light. One tap. Let the night bloom.', play:'Play', cont:n=>`Continue (Night ${n})`, daily:'Daily Spark', dailySub:'Same date, same night. One scored try a day.',
+    levels:'Choose a night', how:'How to play', muteOn:'♪ Sound: on', muteOff:'♪ Sound: off', back:'Back', ok:'Got it',
+    howList:['Tap anywhere once to light a spark.','Fireflies that touch the light ignite and spread it to others.','Light up to the white mark to clear the night.',
+      '<span class="dot" style="background:#ffd36b"></span>Big fireflies make big lights.','<span class="dot" style="background:#8ff0ff"></span>Blue fireflies fly fast.','<span class="dot" style="background:#ff8fbd"></span>Pink fireflies bloom flowers for bonus points.','Every star you earn grows a flower in your garden.'],
+    night:n=>`Night ${n}`, dailyName:'Daily Spark', tapHint:'Tap once to light the night', clear:'Dawn breaks', fail:'So close…', lit:'Lit', need:'Goal', chain:'Best chain', score:'Score',
+    next:'Next night', retry:'Retry', menu:'Menu', reward:'Watch ad for one more tap', share:'Copy result', shared:'Copied!', allClear:'Every night is lit',
+    starTotal:(s,m)=>`Stars ${s} / ${m}`, dailyDone:'Today\'s record', dailyPractice:'(practice — only your first try counts)', chainPop:n=>`${n} chain`, bloom:'bloom',
+    shareHead:d=>`HOTARUBI Daily ${d}`, shareLit:(a,b,p)=>`🌸 ${a}/${b} lit (${p}%)`, shareChain:n=>`🔗 best chain ${n}`}
+}[LANG];
+document.documentElement.lang = LANG;
+
+/* ---------- RNG ---------- */
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function hashStr(s){ let h=2166136261; for(const c of s){ h^=c.codePointAt(0); h=Math.imul(h,16777619); } return h>>>0; }
+
+/* ---------- Levels ---------- */
+const MAX_LEVEL = 30;
+function levelSpec(n){
+  n = clamp(Math.floor(n)||1, 1, MAX_LEVEL);
+  const count = Math.min(12 + n*2, 68);
+  const ratio = Math.min(0.14 + (n-1)*0.019, 0.70);
+  const req = Math.max(2, Math.round(count*ratio));
+  return { n, count, req,
+    big:   n>=4 ? Math.min(1+Math.floor((n-4)/5), 5) : 0,
+    fast:  n>=7 ? Math.min(2+Math.floor((n-7)/3), 10) : 0,
+    bloom: n>=3 ? Math.min(1+Math.floor(n/8), 4) : 0 };
+}
+const DAILY_SPEC = { n:0, count:56, req:0, big:4, fast:7, bloom:4, daily:true };
+function starsFor(spec, lit){
+  if(spec.daily || lit < spec.req) return 0;
+  const rest = spec.count - spec.req;
+  return lit >= spec.req + Math.ceil(rest*0.7) ? 3 : lit >= spec.req + Math.ceil(rest*0.4) ? 2 : 1;
+}
+
+/* ---------- Simulation (pure, fixed-step, deterministic per seed) ---------- */
+const AREA = 540000, AREA_PER = 8500, FLY_R = 5, BLAST_R = 62, GROW = .32, HOLD = 2.2, SHRINK = .55, LIFE = GROW+HOLD+SHRINK;
+const TYPES = {
+  normal:{ r:1,   v:[22,40] },
+  big:   { r:1.6, v:[14,24] },
+  fast:  { r:1,   v:[78,104] },
+  bloom: { r:1.2, v:[18,32] },
+};
+class World{
+  constructor(spec, seed, aspect){
+    this.spec = spec; this.rng = mulberry32(seed); this.area = Math.max(spec.count, 14) * AREA_PER;
+    this.setAspect(aspect, true);
+    this.flies = []; this.blasts = []; this.events = [];
+    this.taps = 1; this.started = false; this.done = false;
+    this.lit = 0; this.score = 0; this.maxGen = 0; this.t = 0;
+    const types = [];
+    for(let i=0;i<spec.big;i++) types.push('big');
+    for(let i=0;i<spec.fast;i++) types.push('fast');
+    for(let i=0;i<spec.bloom;i++) types.push('bloom');
+    while(types.length < spec.count) types.push('normal');
+    const R = this.rng, m = 26;
+    for(const type of types){
+      let x, y, tries = 0;
+      do { x = m + R()*(1-2*m/this.W)*this.W; y = m + 40 + R()*(this.H-2*m-40); tries++; }
+      while(tries < 30 && this.flies.some(f => (f.x-x)**2 + (f.y-y)**2 < 22*22));
+      const T = TYPES[type], sp = T.v[0] + R()*(T.v[1]-T.v[0]), a = R()*Math.PI*2;
+      this.flies.push({ x, y, a, sp, type, lit:false, ph:R()*6.28, fq:1.2+R()*1.6 });
+    }
+  }
+  setAspect(aspect, init){
+    aspect = clamp(aspect || 1.5, .42, 2.4);
+    const W = Math.sqrt(this.area*aspect), H = this.area/W;
+    if(!init && this.W){ const sx = W/this.W, sy = H/this.H;
+      for(const f of this.flies){ f.x*=sx; f.y*=sy; } for(const b of this.blasts){ b.x*=sx; b.y*=sy; } }
+    this.W = W; this.H = H;
+  }
+  static radius(b){ const a=b.age;
+    if(a < GROW){ const k=a/GROW; return b.R*(1-(1-k)*(1-k)); }
+    if(a < GROW+HOLD) return b.R;
+    if(a < LIFE) return b.R*(1-(a-GROW-HOLD)/SHRINK);
+    return 0; }
+  tap(x, y){
+    if(this.taps <= 0 || this.done) return false;
+    this.taps--; this.started = true;
+    this.blasts.push({ x, y, R:BLAST_R*1.05, age:0, gen:0, type:'tap' });
+    this.events.push({ e:'tap', x, y });
+    return true;
+  }
+  ignite(f, gen){
+    f.lit = true; this.lit++;
+    if(gen > this.maxGen) this.maxGen = gen;
+    const pts = 10*gen + (f.type==='bloom' ? 50 : 0) + (f.type==='big' ? 20 : 0);
+    this.score += pts;
+    this.blasts.push({ x:f.x, y:f.y, R:BLAST_R*TYPES[f.type].r, age:0, gen, type:f.type });
+    this.events.push({ e:'ignite', x:f.x, y:f.y, gen, type:f.type, pts });
+  }
+  step(dt){
+    this.t += dt;
+    const R = this.rng, W = this.W, H = this.H;
+    for(const f of this.flies){
+      if(f.lit) continue;
+      f.a += (R()-.5) * 3.2 * dt;
+      f.x += Math.cos(f.a)*f.sp*dt; f.y += Math.sin(f.a)*f.sp*dt;
+      if(f.x < 12){ f.x = 12; f.a = Math.PI - f.a; } else if(f.x > W-12){ f.x = W-12; f.a = Math.PI - f.a; }
+      if(f.y < 12){ f.y = 12; f.a = -f.a; } else if(f.y > H-12){ f.y = H-12; f.a = -f.a; }
+    }
+    for(const b of this.blasts){ b.age += dt; b.r = World.radius(b); }
+    const n = this.blasts.length;
+    for(const f of this.flies){
+      if(f.lit) continue;
+      for(let i=0;i<n;i++){ const b = this.blasts[i], rr = b.r + FLY_R;
+        if(b.r > 0 && (f.x-b.x)**2 + (f.y-b.y)**2 < rr*rr){ this.ignite(f, b.gen+1); break; } }
+    }
+    this.blasts = this.blasts.filter(b => b.age < LIFE);
+    if(this.started && !this.done && this.blasts.length === 0 && this.taps <= 0){ this.done = true; this.events.push({ e:'done' }); }
+  }
+  grantTap(){ if(!this.done) return; this.done = false; this.taps = 1; }
+  get success(){ return this.spec.daily ? true : this.lit >= this.spec.req; }
+}
+const STEP = 1/60;
+/* Headless helper for balancing/tests: run a level to completion with a given tap. */
+function simulate(spec, seed, tx, ty, aspect=1.5, wait=0){
+  const w = new World(spec, seed, aspect);
+  for(let i=0;i<wait*60;i++) w.step(STEP);
+  w.tap(tx*w.W, ty*w.H);
+  for(let i=0;i<60*120 && !w.done;i++) w.step(STEP);
+  return { lit:w.lit, score:w.score, chain:w.maxGen, stars:starsFor(spec, w.lit), ok:w.success };
+}
+
+/* ---------- Save ---------- */
+const SAVE_KEY = 'hotarubi.v1';
+function loadSave(){
+  let s = {}; try { s = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch(e){ s = {}; }
+  if(typeof s !== 'object' || Array.isArray(s)) s = {};
+  const out = { stars:{}, best:{}, daily:{}, mute:s.mute === true, plays:Number.isFinite(s.plays) ? s.plays : 0 };
+  for(const k of ['stars','best']) if(s[k] && typeof s[k] === 'object')
+    for(const [lv, v] of Object.entries(s[k])){ const n = Number(lv), x = Number(v);
+      if(Number.isInteger(n) && n>=1 && n<=MAX_LEVEL && Number.isFinite(x) && x>0) out[k][n] = k==='stars' ? clamp(Math.round(x),0,3) : Math.round(x); }
+  if(s.daily && typeof s.daily === 'object')
+    for(const [d, v] of Object.entries(s.daily))
+      if(/^\d{4}-\d{2}-\d{2}$/.test(d) && v && Number.isFinite(v.lit) && Number.isFinite(v.score)) out.daily[d] = { lit:v.lit, score:v.score, chain:Number(v.chain)||0 };
+  return out;
+}
+let save = loadSave();
+function persist(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch(e){} }
+const totalStars = () => Object.values(save.stars).reduce((a,b)=>a+b, 0);
+const unlocked = n => n === 1 || (save.stars[n-1]||0) > 0;
+const nextLevel = () => { for(let n=1;n<=MAX_LEVEL;n++) if(!save.stars[n]) return n; return MAX_LEVEL; };
+function todayKey(){ const d = new Date(), p = v => String(v).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; }
+
+/* ---------- Ads / portal adapter (CrazyGames SDK v3 if present) ---------- */
+const Ads = {
+  sdk:null, dummy:params.get('ads') === 'dummy',
+  get rewardedOk(){ return !!this.sdk || this.dummy; },
+  async init(){
+    try { if(window.CrazyGames && CrazyGames.SDK){ await CrazyGames.SDK.init(); if(CrazyGames.SDK.environment !== 'disabled') this.sdk = CrazyGames.SDK; } } catch(e){ this.sdk = null; }
+    try { this.sdk && this.sdk.game.loadingStop && this.sdk.game.loadingStop(); } catch(e){}
+    try { // portal-level mute must be respected
+      const g = this.sdk && this.sdk.game;
+      if(g && g.settings && g.settings.muteAudio){ Audio.portal = true; Audio.apply(); }
+      if(g && g.addSettingsChangeListener) g.addSettingsChangeListener(st => { if(st && 'muteAudio' in st){ Audio.portal = !!st.muteAudio; Audio.apply(); } });
+    } catch(e){}
+  },
+  call(fn){ try { this.sdk && this.sdk.game[fn] && this.sdk.game[fn](); } catch(e){} },
+  show(type){
+    return new Promise(resolve => {
+      const done = ok => { Audio.duck(false); resolve(ok); };
+      if(this.sdk){
+        try { this.sdk.ad.requestAd(type, { adStarted:()=>Audio.duck(true), adFinished:()=>done(true), adError:()=>done(false) }); }
+        catch(e){ done(false); }
+      } else if(this.dummy){
+        Audio.duck(true); const c = document.getElementById('adCover'); c.classList.add('on');
+        setTimeout(() => { c.classList.remove('on'); done(true); }, 900);
+      } else resolve(type === 'midgame');
+    });
+  }
+};
+
+/* ---------- Audio (WebAudio synth, pentatonic chimes) ---------- */
+const Audio = {
+  ctx:null, out:null, last:0, muted:save.mute,
+  ensure(){
+    if(this.ctx) { if(this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return;
+    const c = this.ctx = new AC();
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 6;
+    this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : .55;
+    const dl = c.createDelay(); dl.delayTime.value = .27; const fb = c.createGain(); fb.gain.value = .34;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
+    this.bus = c.createGain(); this.bus.connect(comp);
+    this.bus.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(comp);
+    comp.connect(this.out); this.out.connect(c.destination);
+  },
+  portal:false, // portal-level mute; the player's own toggle (save.mute) can never override it
+  setMute(m){ this.muted = m; if(this.out) this.out.gain.value = m ? 0 : .55; },
+  apply(){ this.setMute(save.mute || this.portal); },
+  toggleUser(){ save.mute = !save.mute; this.apply(); persist(); },
+  duck(on){ if(this.out) this.out.gain.value = on || this.muted ? 0 : .55; },
+  tone(freq, dur, vol, type='sine', when=0){
+    const c = this.ctx; if(!c || this.muted) return;
+    const t = c.currentTime + when, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t+.008); g.gain.exponentialRampToValueAtTime(.0001, t+dur);
+    o.connect(g); g.connect(this.bus); o.start(t); o.stop(t+dur+.05);
+  },
+  chime(gen, type){
+    if(!this.ctx) return; const now = this.ctx.currentTime;
+    if(now - this.last < .035) return; this.last = now;
+    const scale = [0,2,4,7,9], step = gen + (type==='big' ? -2 : 0);
+    const semi = scale[((step%5)+5)%5] + 12*Math.floor(step/5);
+    const f = 392 * Math.pow(2, clamp(semi, -12, 30)/12);
+    this.tone(f, 1.4, .16); this.tone(f*2, .6, .04, 'triangle');
+    if(type === 'bloom'){ this.tone(f*1.5, 1.8, .08); this.tone(f*3, .9, .03, 'triangle', .06); }
+  },
+  tap(){ this.tone(196, 1.6, .2); this.tone(294, 1.2, .08, 'triangle'); },
+  win(){ [0,4,7,12,16].forEach((s,i) => this.tone(523*Math.pow(2,s/12), 1.8, .1, 'sine', i*.09)); },
+  lose(){ [7,4,0].forEach((s,i) => this.tone(330*Math.pow(2,s/12), 1.2, .08, 'sine', i*.16)); },
+};
+
+/* ---------- Rendering ---------- */
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let DPR = 1, SW = 0, SH = 0, view = { s:1, ox:0, oy:0 }, bg = null;
+function sprite(size, draw){ const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d'), size); return c; }
+function glow(rgb, core=.9){ return sprite(128, (g, s) => {
+  const gr = g.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
+  gr.addColorStop(0, `rgba(255,255,240,${core})`); gr.addColorStop(.12, `rgba(${rgb},.85)`);
+  gr.addColorStop(.35, `rgba(${rgb},.28)`); gr.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = gr; g.fillRect(0,0,s,s); }); }
+function blastSprite(rgb){ return sprite(256, (g, s) => {
+  const gr = g.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
+  gr.addColorStop(0, `rgba(${rgb},.30)`); gr.addColorStop(.35, `rgba(${rgb},.13)`);
+  gr.addColorStop(.8, `rgba(${rgb},.05)`); gr.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = gr; g.fillRect(0,0,s,s); }); }
+function nadeshiko(g, cx, cy, r, hue=330){
+  for(let p=0;p<5;p++){
+    const a = p/5*Math.PI*2 - Math.PI/2, spread = .58, teeth = 9;
+    g.beginPath(); g.moveTo(cx + Math.cos(a)*r*.12, cy + Math.sin(a)*r*.12);
+    for(let i=0;i<=teeth*2;i++){
+      const k = i/(teeth*2), aa = a - spread + k*spread*2, rr = r*(i%2 ? .8 : 1)*(1 - .1*Math.abs(k-.5)*2);
+      g.lineTo(cx + Math.cos(aa)*rr, cy + Math.sin(aa)*rr);
+    }
+    g.closePath();
+    const gr = g.createRadialGradient(cx,cy,r*.1,cx,cy,r);
+    gr.addColorStop(0, `hsl(${hue},70%,42%)`); gr.addColorStop(.35, `hsl(${hue},85%,72%)`); gr.addColorStop(1, `hsl(${hue+10},100%,88%)`);
+    g.fillStyle = gr; g.fill();
+    g.strokeStyle = `hsla(${hue},60%,35%,.35)`; g.lineWidth = r*.02; g.stroke();
+  }
+  g.fillStyle = `hsl(${hue-10},60%,30%)`; g.beginPath(); g.arc(cx,cy,r*.1,0,7); g.fill();
+  g.fillStyle = '#fff6e0'; for(let i=0;i<5;i++){ const a=i/5*6.28; g.beginPath(); g.arc(cx+Math.cos(a)*r*.17,cy+Math.sin(a)*r*.17,r*.025,0,7); g.fill(); }
+}
+const SPR = {
+  fly:   glow('200,255,120'), big:glow('255,206,90'), fast:glow('130,236,255'), bloom:glow('255,140,190'),
+  bTap:  blastSprite('255,236,170'), bNormal:blastSprite('190,255,140'), bBig:blastSprite('255,200,90'),
+  bFast: blastSprite('130,230,255'), bBloom:blastSprite('255,140,190'),
+  flower:sprite(128, (g, s) => nadeshiko(g, s/2, s/2, s*.47)),
+  flowerW:sprite(128, (g, s) => nadeshiko(g, s/2, s/2, s*.47, 300)),
+  petal: sprite(32, (g, s) => { g.fillStyle = '#ffb3d1'; g.beginPath(); g.ellipse(s/2,s/2,s*.42,s*.22,0,0,7); g.fill(); }),
+};
+const BSPR = { tap:SPR.bTap, normal:SPR.bNormal, big:SPR.bBig, fast:SPR.bFast, bloom:SPR.bBloom };
+const RING = { tap:'#fff0c0', normal:'#c8ff9a', big:'#ffd27a', fast:'#9eeeff', bloom:'#ffa8cc' };
+const FSPR = { normal:SPR.fly, big:SPR.big, fast:SPR.fast, bloom:SPR.bloom };
+
+function buildBg(){
+  bg = document.createElement('canvas'); bg.width = SW*DPR; bg.height = SH*DPR;
+  const g = bg.getContext('2d'); g.scale(DPR, DPR);
+  const sky = g.createLinearGradient(0,0,0,SH);
+  sky.addColorStop(0,'#060818'); sky.addColorStop(.55,'#10123a'); sky.addColorStop(.85,'#1d1745'); sky.addColorStop(1,'#2a1a48');
+  g.fillStyle = sky; g.fillRect(0,0,SW,SH);
+  const R = mulberry32(42);
+  for(let i=0;i<Math.min(260, SW*SH/4200);i++){ const y = R()*SH*.75;
+    g.fillStyle = `rgba(255,255,255,${.15 + R()*.55*(1-y/SH)})`; g.beginPath(); g.arc(R()*SW, y, R()*1.1+.2, 0, 7); g.fill(); }
+  const moon = g.createRadialGradient(SW*.82, SH*.16, 0, SW*.82, SH*.16, 80);
+  moon.addColorStop(0,'rgba(255,246,220,.95)'); moon.addColorStop(.22,'rgba(255,240,210,.9)'); moon.addColorStop(.26,'rgba(255,230,200,.18)'); moon.addColorStop(1,'rgba(255,230,200,0)');
+  g.fillStyle = moon; g.fillRect(SW*.82-80, SH*.16-80, 160, 160);
+  for(const [h, col, amp] of [[.8,'#141236',30],[.87,'#0d0c26',22]]){
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, SH);
+    for(let x=0;x<=SW;x+=8) g.lineTo(x, SH*h + Math.sin(x*.004 + h*9)*amp + Math.sin(x*.013)*amp*.35);
+    g.lineTo(SW, SH); g.fill();
+  }
+}
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2); SW = innerWidth; SH = innerHeight;
+  cv.width = SW*DPR; cv.height = SH*DPR; buildBg();
+  if(world) world.setAspect(SW/SH); fitView();
+}
+function fitView(){ const w = world || { W:Math.sqrt(AREA*SW/SH), H:AREA/Math.sqrt(AREA*SW/SH) };
+  const s = Math.min(SW/w.W, SH/w.H); view = { s, ox:(SW - w.W*s)/2, oy:(SH - w.H*s)/2 }; }
+
+/* particles & floating text */
+let parts = [], texts = [], flowersLv = [], shake = 0;
+function burst(x, y, type, gen){
+  const n = type === 'bloom' ? 16 : type === 'big' ? 12 : 7;
+  for(let i=0;i<n;i++){ const a = Math.random()*6.28, v = 30 + Math.random()*(type==='big'?120:80);
+    parts.push({ x, y, vx:Math.cos(a)*v, vy:Math.sin(a)*v - 10, life:1, max:.7 + Math.random()*.8, type:type==='bloom' ? 'petal' : 'spark', rot:Math.random()*6, vr:(Math.random()-.5)*6, col:type }); }
+  if(parts.length > 700) parts.splice(0, parts.length - 700);
+}
+
+/* ground garden: one flower per earned star */
+function drawGarden(t, alpha){
+  const n = totalStars(); if(!n) return;
+  const R = mulberry32(7);
+  ctx.globalAlpha = alpha;
+  for(let i=0;i<n;i++){
+    const x = (i*0.6180339 % 1)*SW*.96 + SW*.02 + (R()-.5)*20, base = SH*(.9 + R()*.09), size = 14 + R()*14, sway = Math.sin(t*1.1 + i)*3;
+    ctx.strokeStyle = 'rgba(40,70,60,.9)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(x, SH+4); ctx.quadraticCurveTo(x, base + 20, x + sway, base); ctx.stroke();
+    ctx.drawImage(i%4===3 ? SPR.flowerW : SPR.flower, x + sway - size/2, base - size/2, size, size);
+  }
+  ctx.globalAlpha = 1;
+}
+function drawGrass(t){
+  ctx.strokeStyle = 'rgba(8,10,24,.95)'; ctx.lineCap = 'round';
+  const n = Math.ceil(SW/7);
+  for(let i=0;i<n;i++){ const x = i*7 + (i*37%5), h = 16 + (i*53%29) + (i%7===0?18:0), sw = Math.sin(t*1.3 + i*.4)*4;
+    ctx.lineWidth = 2 + (i%3); ctx.beginPath(); ctx.moveTo(x, SH+2); ctx.quadraticCurveTo(x+sw*.3, SH-h*.5, x+sw, SH-h); ctx.stroke(); }
+}
+
+/* ---------- Game state ---------- */
+let world = null, mode = 'title', curLevel = 1, dailyOfficial = false, acc = 0, lastT = 0, realT = 0, pointer = null, ended = false, clears = 0;
+let ambient = new World({ count:26, big:2, fast:3, bloom:2, req:0 }, 99, 1.5);
+const $ = id => document.getElementById(id);
+
+function show(id){ document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); }
+function hideScreens(){ document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); }
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 1600); }
+
+function startLevel(n){
+  curLevel = clamp(n, 1, MAX_LEVEL);
+  begin(levelSpec(curLevel), hashStr('lv' + curLevel) ^ (Date.now() & 0xffff), STR.night(curLevel));
+}
+function startDaily(){
+  const d = todayKey(); dailyOfficial = !save.daily[d];
+  begin(DAILY_SPEC, hashStr('hotarubi-daily-' + d), STR.dailyName);
+  world.dailyKey = d; // the record belongs to the day the night started, even across midnight
+}
+function begin(spec, seed, label){
+  Audio.ensure();
+  world = new World(spec, seed, SW/SH); fitView();
+  mode = spec.daily ? 'daily' : 'level'; ended = false; parts = []; texts = []; flowersLv = []; acc = 0;
+  hideScreens(); $('hud').classList.add('on'); $('hudLvl').textContent = label;
+  $('hudReq').style.display = spec.daily ? 'none' : ''; $('hudReq').style.left = (spec.req/spec.count*100) + '%';
+  $('hint').textContent = STR.tapHint; $('hint').classList.add('on');
+  updateHud(); Ads.call('gameplayStart');
+}
+function updateHud(){
+  if(!world) return; const s = world.spec;
+  $('hudNums').innerHTML = `<b>${world.lit}</b> / ${s.count}` + (s.daily ? '' : ` <span style="opacity:.75">· ${STR.need} ${s.req}</span>`);
+  $('hudBar').style.width = (world.lit/s.count*100) + '%';
+  $('hudScore').innerHTML = `<b>${world.score}</b>${STR.score}`;
+}
+function toTitle(){
+  if(mode === 'level' || mode === 'daily') Ads.call('gameplayStop');
+  mode = 'title'; world = null; fitView(); $('hud').classList.remove('on'); $('hint').classList.remove('on'); refreshTitle(); show('scTitle');
+}
+function refreshTitle(){
+  const any = Object.keys(save.stars).length > 0;
+  $('bPlay').textContent = any ? STR.cont(nextLevel()) : STR.play;
+  const d = save.daily[todayKey()];
+  $('bDaily').innerHTML = `${STR.daily}<small>${d ? `${STR.dailyDone}: ${d.lit}/${DAILY_SPEC.count} · ${d.score}` : STR.dailySub}</small>`;
+  $('bLevels').textContent = `${STR.levels}  ★ ${totalStars()}`;
+  $('bMute').textContent = Audio.muted ? STR.muteOff : STR.muteOn;
+}
+function showLevels(){
+  const g = $('grid'); g.innerHTML = '';
+  for(let n=1;n<=MAX_LEVEL;n++){
+    const b = document.createElement('button'); b.className = 'lv'; b.disabled = !unlocked(n);
+    const st = save.stars[n] || 0;
+    b.innerHTML = `${n}<span class="st">${'★'.repeat(st)}${'<span style="opacity:.25">★</span>'.repeat(st?3-st:0)}</span>`;
+    b.onclick = () => startLevel(n); g.appendChild(b);
+  }
+  $('starTotal').textContent = STR.starTotal(totalStars(), MAX_LEVEL*3); show('scLevels');
+}
+function finish(){
+  ended = true; const w = world, s = w.spec;
+  $('hint').classList.remove('on'); Ads.call('gameplayStop');
+  const ok = w.success, st = starsFor(s, w.lit);
+  save.plays++;
+  if(s.daily){
+    const d = w.dailyKey || todayKey(), wasOfficial = dailyOfficial && !save.daily[d];
+    if(wasOfficial) save.daily[d] = { lit:w.lit, score:w.score, chain:w.maxGen };
+    dailyOfficial = false;
+    const rec = save.daily[d];
+    $('rTitle').textContent = STR.dailyName; $('rStars').innerHTML = '';
+    $('rStats').innerHTML = `<div><b>${w.lit}/${s.count}</b>${STR.lit}</div><div><b>${w.maxGen}</b>${STR.chain}</div><div><b>${w.score}</b>${STR.score}</div>`;
+    const sh = shareText(d, rec); $('rShare').hidden = false;
+    $('rShare').textContent = sh + (wasOfficial ? '' : '\n' + STR.dailyPractice);
+    $('rNext').textContent = STR.share; $('rNext').onclick = () => copyText(sh);
+    $('rReward').hidden = true; Audio.win(); Ads.call('happytime');
+  } else {
+    if(ok){ save.stars[s.n] = Math.max(save.stars[s.n]||0, st); save.best[s.n] = Math.max(save.best[s.n]||0, w.score); }
+    $('rTitle').textContent = ok ? (s.n === MAX_LEVEL ? STR.allClear : STR.clear) : STR.fail;
+    $('rStars').innerHTML = ok ? '<b>★</b>'.repeat(st) + '★'.repeat(3-st) : '';
+    $('rStats').innerHTML = `<div><b>${w.lit}</b>${STR.lit}</div><div><b>${s.req}</b>${STR.need}</div><div><b>${w.maxGen}</b>${STR.chain}</div><div><b>${w.score}</b>${STR.score}</div>`;
+    $('rShare').hidden = true;
+    $('rNext').textContent = ok ? (s.n < MAX_LEVEL ? STR.next : STR.levels) : STR.retry;
+    $('rNext').onclick = ok ? nextNight : () => startLevel(s.n);
+    $('rReward').hidden = ok || !Ads.rewardedOk; $('rReward').textContent = STR.reward;
+    if(ok){ Audio.win(); Ads.call('happytime'); clears++; } else Audio.lose();
+  }
+  $('rRetry').textContent = STR.retry; $('rRetry').hidden = !ok && !s.daily;
+  $('rRetry').onclick = () => s.daily ? startDaily() : startLevel(s.n);
+  $('rMenu').textContent = STR.menu; persist(); show('scResult'); $('rNext').focus();
+}
+async function nextNight(){
+  if(curLevel >= MAX_LEVEL){ showLevels(); return; }
+  if(clears % 3 === 0) await Ads.show('midgame');
+  startLevel(curLevel + 1);
+}
+function shareText(d, rec){
+  const pct = Math.round(rec.lit/DAILY_SPEC.count*100), cells = 10, on = Math.round(pct/100*cells);
+  const url = /^https?:/.test(location.protocol) ? '\n' + location.origin + location.pathname : '';
+  return `${STR.shareHead(d)}\n${STR.shareLit(rec.lit, DAILY_SPEC.count, pct)}\n${STR.shareChain(rec.chain)}\n${'🟨'.repeat(on)}${'⬛'.repeat(cells-on)}${url}`;
+}
+async function copyText(t){
+  try { await navigator.clipboard.writeText(t); toast(STR.shared); return; } catch(e){}
+  const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); toast(STR.shared); } catch(e){} ta.remove();
+}
+
+/* ---------- Input ---------- */
+function toWorld(cx, cy){ return { x:(cx - view.ox)/view.s, y:(cy - view.oy)/view.s }; }
+cv.addEventListener('pointermove', e => { pointer = { x:e.clientX, y:e.clientY, type:e.pointerType }; });
+cv.addEventListener('pointerleave', () => { pointer = null; });
+cv.addEventListener('pointerdown', e => {
+  Audio.ensure();
+  if(!world || ended || (mode !== 'level' && mode !== 'daily')) return;
+  const p = toWorld(e.clientX, e.clientY);
+  world.tap(clamp(p.x, 0, world.W), clamp(p.y, 0, world.H));
+});
+addEventListener('keydown', e => {
+  if(e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  if(e.key === 'm' || e.key === 'M'){ Audio.toggleUser(); refreshTitle(); toast(Audio.muted ? STR.muteOff : STR.muteOn); }
+  else if((e.key === 'r' || e.key === 'R') && world){ world.spec.daily ? startDaily() : startLevel(curLevel); }
+  else if(e.key === 'Escape'){ toTitle(); }
+});
+
+$('bPlay').onclick = () => startLevel(nextLevel());
+$('bDaily').onclick = startDaily;
+$('bLevels').onclick = showLevels;
+$('bHow').onclick = () => show('scHow');
+$('bMute').onclick = () => { Audio.ensure(); Audio.toggleUser(); refreshTitle(); };
+$('menuBtn').onclick = toTitle;
+$('rMenu').onclick = toTitle;
+$('rReward').onclick = async () => {
+  const ok = await Ads.show('rewarded');
+  if(ok && world){ world.grantTap(); ended = false; hideScreens(); $('hint').classList.add('on'); Ads.call('gameplayStart'); }
+};
+document.querySelectorAll('[data-back]').forEach(b => { b.textContent = b.classList.contains('main') ? STR.ok : STR.back; b.onclick = toTitle; });
+document.querySelectorAll('[data-t]').forEach(el => el.textContent = STR[el.dataset.t]);
+$('howList').innerHTML = STR.howList.map(s => `<li>${s}</li>`).join('');
+$('bHow').textContent = STR.how;
+
+/* ---------- Main loop ---------- */
+function consume(w, live){
+  for(const ev of w.events){
+    if(!live) continue;
+    if(ev.e === 'tap'){ Audio.tap(); shake = 4; $('hint').classList.remove('on'); }
+    else if(ev.e === 'ignite'){
+      Audio.chime(ev.gen, ev.type); burst(ev.x, ev.y, ev.type, ev.gen);
+      if(ev.type === 'bloom'){ flowersLv.push({ x:ev.x, y:ev.y, t:0, rot:Math.random()*6 }); texts.push({ x:ev.x, y:ev.y-10, s:'+' + ev.pts, t:0, col:'#ffb3d1' }); }
+      if(ev.type === 'big') shake = Math.max(shake, 3);
+      if(ev.gen >= 5 && ev.gen % 5 === 0 && ev.gen > (w.popped || 0) && (w.popped = ev.gen)) texts.push({ x:ev.x, y:ev.y-14, s:STR.chainPop(ev.gen), t:0, col:'#ffe39a', big:true });
+    } else if(ev.e === 'done'){ setTimeout(() => { if(world === w && w.done && !ended) finish(); }, 650/SPEED); }
+  }
+  w.events.length = 0;
+}
+function frame(ts){
+  const dt = Math.min((ts - (lastT || ts))/1000, .1); lastT = ts; realT += dt;
+  const w = world || ambient;
+  if(!world && ambient.blasts.length === 0 && Math.random() < dt*.35)
+    ambient.ignite(ambient.flies.find(f => !f.lit) || (ambient.flies.forEach(f => f.lit = false), ambient.flies[0]), 1);
+  acc += dt*SPEED;
+  let guard = 0;
+  while(acc >= STEP && guard++ < 3000){ w.step(STEP); acc -= STEP; }
+  consume(w, !!world);
+  if(world) updateHud();
+  render(w, dt);
+  requestAnimationFrame(frame);
+}
+function render(w, dt){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.drawImage(bg, 0, 0, SW, SH);
+  const t = realT;
+  drawGarden(t, world ? .55 : 1);
+  shake *= Math.pow(.02, dt);
+  const sx = (Math.random()-.5)*shake, sy = (Math.random()-.5)*shake, s = view.s;
+  ctx.save(); ctx.translate(view.ox + sx, view.oy + sy); ctx.scale(s, s);
+  ctx.globalCompositeOperation = 'lighter';
+  // blasts
+  for(const b of w.blasts){
+    if(!b.r) continue; const fade = b.age > GROW+HOLD ? 1 - (b.age-GROW-HOLD)/SHRINK : 1;
+    ctx.globalAlpha = .85*fade; const r = b.r*1.04; ctx.drawImage(BSPR[b.type], b.x-r, b.y-r, r*2, r*2);
+    ctx.globalAlpha = .28*fade; ctx.strokeStyle = RING[b.type]; ctx.lineWidth = 1.3/s;
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.stroke();
+    ctx.globalAlpha = .5*fade; ctx.drawImage(FSPR[b.type==='tap'?'big':b.type], b.x-18, b.y-18, 36, 36);
+  }
+  // fireflies
+  for(const f of w.flies){
+    if(f.lit) continue;
+    const fl = .55 + .45*Math.sin(t*f.fq*3 + f.ph), size = (f.type==='big' ? 34 : 22) * (.8 + fl*.35);
+    ctx.globalAlpha = .35 + .65*fl; ctx.drawImage(FSPR[f.type], f.x-size/2, f.y-size/2, size, size);
+  }
+  // particles
+  for(let i=parts.length-1;i>=0;i--){ const p = parts[i];
+    p.life -= dt/p.max; if(p.life <= 0){ parts.splice(i,1); continue; }
+    p.x += p.vx*dt; p.y += p.vy*dt; p.vx *= .96; p.vy = p.vy*.96 + (p.type==='petal' ? 14 : -6)*dt; p.rot += p.vr*dt;
+    ctx.globalAlpha = p.life;
+    if(p.type === 'petal'){ ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.translate(p.x,p.y); ctx.rotate(p.rot); ctx.drawImage(SPR.petal, -6, -4, 12, 8); ctx.restore(); }
+    else { const z = 6 + p.life*4; ctx.drawImage(FSPR[p.col] || SPR.fly, p.x-z/2, p.y-z/2, z, z); }
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  // bloomed flowers this level
+  for(const fl of flowersLv){ fl.t += dt; const k = Math.min(fl.t/.7, 1), e = 1 - Math.pow(1-k, 3), r = 22*e;
+    ctx.globalAlpha = .92; ctx.save(); ctx.translate(fl.x, fl.y); ctx.rotate(fl.rot + (1-e)*1.5); ctx.drawImage(SPR.flower, -r, -r, r*2, r*2); ctx.restore(); }
+  // aim ring (mouse only, before tapping)
+  if(world && world.taps > 0 && !ended && pointer && pointer.type === 'mouse'){
+    const p = toWorld(pointer.x, pointer.y); ctx.globalAlpha = .35 + .15*Math.sin(t*4);
+    ctx.strokeStyle = '#fff3c8'; ctx.lineWidth = 1.2/s; ctx.setLineDash([4/s, 6/s]);
+    ctx.beginPath(); ctx.arc(p.x, p.y, BLAST_R*1.05, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // floating texts
+  ctx.textAlign = 'center';
+  for(let i=texts.length-1;i>=0;i--){ const x = texts[i]; x.t += dt; if(x.t > 1.3){ texts.splice(i,1); continue; }
+    ctx.globalAlpha = Math.min(1, (1.3-x.t)*2); ctx.fillStyle = x.col;
+    ctx.font = `${x.big ? 600 : 500} ${x.big ? 20 : 13}px "Hiragino Mincho ProN","Yu Mincho",serif`;
+    ctx.shadowColor = x.col; ctx.shadowBlur = 10; ctx.fillText(x.s, x.x, x.y - x.t*26); ctx.shadowBlur = 0; }
+  ctx.globalAlpha = 1; ctx.restore();
+  drawGrass(t);
+}
+
+/* ---------- Boot ---------- */
+addEventListener('resize', resize);
+document.addEventListener('visibilitychange', () => { lastT = 0; if(document.hidden && Audio.ctx) Audio.ctx.suspend(); else if(Audio.ctx) Audio.ctx.resume(); });
+resize(); refreshTitle();
+/* Portal builds (window.HOTARUBI_DIRECT) or ?direct=1 skip the title and drop straight into the next night. */
+const DIRECT = window.HOTARUBI_DIRECT === true || params.get('direct') === '1';
+Promise.race([Ads.init(), new Promise(r => setTimeout(r, 3000))])   // never let a hung SDK block play
+  .then(() => { if(DIRECT && mode === 'title') startLevel(nextLevel()); });
+requestAnimationFrame(frame);
+
+/* test / balancing hook */
+window.__hotaru = { levelSpec, simulate, starsFor, World, DAILY_SPEC, startLevel, startDaily, toTitle,
+  get world(){ return world; }, get mode(){ return mode; }, get ended(){ return ended; }, get save(){ return save; }, todayKey, shareText,
+  tapNorm(x, y){ const w = world; if(!w) return false; return w.tap(x*w.W, y*w.H); } };
+</script>
+</body>
+</html>

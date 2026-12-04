@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self'; child-src 'self'; worker-src 'self' blob:; manifest-src 'self'; connect-src 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>なでしこ文字数カウンター</title>
+<style>
+  :root{
+    --bg:#1b1424; --panel:#251b31; --ink:#f4ecf6; --muted:#b9a8c2;
+    --pink:#f39ac0; --pink2:#ffd0e3; --line:#3a2c48; --ok:#9fe3b8; --over:#ffb08a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:
+    radial-gradient(ellipse at 15% 0%, #3a2140 0%, transparent 55%),
+    radial-gradient(ellipse at 100% 100%, #1f2a3d 0%, transparent 50%), var(--bg);
+    color:var(--ink);font-family:"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif}
+  header{padding:22px 28px 8px;display:flex;align-items:center;gap:12px}
+  header h1{font-size:20px;margin:0;font-weight:600;letter-spacing:.08em}
+  header svg{filter:drop-shadow(0 0 6px #f39ac088)}
+  .wrap{display:grid;grid-template-columns:1fr 320px;gap:20px;padding:12px 28px 28px}
+  @media (max-width:860px){.wrap{grid-template-columns:1fr}}
+  textarea{width:100%;height:calc(100vh - 150px);min-height:320px;resize:vertical;
+    background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;
+    padding:18px;font-size:16px;line-height:1.8;font-family:inherit;outline:none}
+  textarea:focus{border-color:var(--pink);box-shadow:0 0 0 3px #f39ac033}
+  aside{display:flex;flex-direction:column;gap:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .big{font-size:44px;font-weight:700;color:var(--pink2);text-shadow:0 0 18px #f39ac066;line-height:1.1}
+  .big small{font-size:15px;color:var(--muted);font-weight:400;margin-left:4px}
+  .label{font-size:12px;color:var(--muted);letter-spacing:.06em}
+  dl{display:grid;grid-template-columns:1fr auto;gap:7px 10px;margin:0;font-size:14px}
+  dt{color:var(--muted)} dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+  .goal{display:flex;gap:8px;align-items:center;margin-top:6px}
+  .goal input{width:110px;background:#1b1424;color:var(--ink);border:1px solid var(--line);
+    border-radius:8px;padding:6px 8px;font-size:14px}
+  .bar{height:8px;border-radius:4px;background:#1b1424;overflow:hidden;margin-top:10px}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#f39ac0,#ffd0e3);
+    box-shadow:0 0 10px #f39ac0;transition:width .2s}
+  .bar.over i{background:var(--over);box-shadow:0 0 10px var(--over)}
+  #goalMsg{font-size:13px;margin-top:6px;color:var(--muted)}
+  .btns{display:flex;gap:8px;flex-wrap:wrap}
+  button{background:#33243f;color:var(--ink);border:1px solid var(--line);border-radius:9px;
+    padding:8px 12px;font-size:13px;cursor:pointer;font-family:inherit}
+  button:hover{border-color:var(--pink)}
+  .note{font-size:11px;color:var(--muted);line-height:1.6}
+  #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#3a2c48;
+    padding:8px 16px;border-radius:20px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none}
+</style>
+</head>
+<body>
+<header>
+  <svg width="30" height="30" viewBox="-15 -15 30 30" aria-hidden="true">
+    <g fill="#f39ac0">
+      <path id="p" d="M0 -2 C-4 -6 -5 -11 -3 -13 L-1.5 -11 L0 -13.5 L1.5 -11 L3 -13 C5 -11 4 -6 0 -2Z"/>
+      <use href="#p" transform="rotate(72)"/><use href="#p" transform="rotate(144)"/>
+      <use href="#p" transform="rotate(216)"/><use href="#p" transform="rotate(288)"/>
+    </g><circle r="2.2" fill="#ffd0e3"/>
+  </svg>
+  <h1>なでしこ文字数カウンター</h1>
+</header>
+<div class="wrap">
+  <textarea id="t" placeholder="ここに文章を貼り付けるか、書いてください。内容はこのブラウザの中だけに自動保存されます。" spellcheck="false"></textarea>
+  <aside>
+    <div class="card">
+      <div class="label">文字数（空白・改行を除く）</div>
+      <div class="big"><span id="net">0</span><small>字</small></div>
+      <div class="goal"><span class="label">目標</span>
+        <input id="goal" type="number" min="0" step="100" placeholder="例: 2000"><span class="label">字</span></div>
+      <div class="bar" id="bar"><i></i></div>
+      <div id="goalMsg"></div>
+    </div>
+    <div class="card">
+      <dl>
+        <dt>総文字数（空白・改行込み）</dt><dd id="all">0</dd>
+        <dt>空白を除く（改行込み）</dt><dd id="noSpace">0</dd>
+        <dt>行数</dt><dd id="lines">0</dd>
+        <dt>段落数</dt><dd id="paras">0</dd>
+        <dt>原稿用紙（400字詰め）</dt><dd id="genko">0 枚</dd>
+        <dt>読了の目安（500字/分）</dt><dd id="read">0 分</dd>
+        <dt>全角 / 半角</dt><dd id="zh">0 / 0</dd>
+        <dt>バイト数（UTF-8）</dt><dd id="bytes">0</dd>
+        <dt>バイト数（Shift_JIS 目安）</dt><dd id="sjis">0</dd>
+      </dl>
+    </div>
+    <div class="card btns">
+      <button id="copy">本文をコピー</button>
+      <button id="trim">行末の空白を削除</button>
+      <button id="clear">クリア</button>
+    </div>
+    <p class="note">絵文字や結合文字は見た目の1文字として数えます。原稿用紙は1行20字・改行で次の行へ送る簡易計算です（禁則処理は含みません）。全角/半角とShift_JISのバイト数は、半角英数・半角カナを1、それ以外を2とする目安です。</p>
+  </aside>
+</div>
+<div id="toast"></div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const t = $('t'), goal = $('goal');
+  const seg = (typeof Intl !== 'undefined' && Intl.Segmenter) ? new Intl.Segmenter('ja', {granularity:'grapheme'}) : null;
+  const graphemes = s => seg ? Array.from(seg.segment(s), x => x.segment) : Array.from(s);
+  const enc = new TextEncoder();
+  const fmt = n => n.toLocaleString('ja-JP');
+  const isHalf = ch => /^[\x20-\x7e｡-ﾟ]$/.test(ch);
+  const KEY = 'nadeshiko-moji-counter';
+
+  function count(){
+    const s = t.value.replace(/\r\n?/g, '\n');
+    const g = graphemes(s);
+    const all = g.length;
+    const noSpace = g.filter(c => !/^[ \t　]$/.test(c)).length;
+    const net = g.filter(c => !/^\s$/.test(c) && c !== '　').length;
+    const lineArr = s === '' ? [] : s.split('\n');
+    const paras = s.split(/\n\s*\n/).filter(p => p.trim() !== '').length;
+    let rows = 0;
+    for (const l of lineArr) rows += Math.max(1, Math.ceil(graphemes(l).length / 20));
+    const sheets = rows === 0 ? 0 : Math.ceil(rows / 20);
+    let half = 0, full = 0;
+    for (const c of g) { if (c === '\n') continue; isHalf(c) ? half++ : full++; }
+    const minutes = net / 500;
+    $('net').textContent = fmt(net);
+    $('all').textContent = fmt(all);
+    $('noSpace').textContent = fmt(noSpace);
+    $('lines').textContent = fmt(lineArr.length);
+    $('paras').textContent = fmt(paras);
+    $('genko').textContent = fmt(sheets) + ' 枚' + (rows ? `（${rows}行）` : '');
+    $('read').textContent = net === 0 ? '0 分' : (minutes < 1 ? Math.max(1, Math.round(minutes*60)) + ' 秒' : (Math.round(minutes*10)/10) + ' 分');
+    $('zh').textContent = fmt(full) + ' / ' + fmt(half);
+    $('bytes').textContent = fmt(enc.encode(s).length);
+    $('sjis').textContent = fmt(half + full * 2 + (lineArr.length ? (lineArr.length - 1) * 2 : 0));
+    const target = Number(goal.value);
+    const bar = $('bar'), msg = $('goalMsg');
+    if (Number.isFinite(target) && target > 0) {
+      bar.querySelector('i').style.width = Math.min(100, net / target * 100) + '%';
+      bar.classList.toggle('over', net > target);
+      msg.textContent = net > target ? `目標を ${fmt(net - target)} 字こえています`
+        : net === target ? 'ぴったり目標どおりです' : `あと ${fmt(target - net)} 字（${Math.floor(net/target*100)}%）`;
+      msg.style.color = net >= target ? (net > target ? 'var(--over)' : 'var(--ok)') : '';
+    } else {
+      bar.querySelector('i').style.width = '0'; bar.classList.remove('over'); msg.textContent = '';
+    }
+  }
+  let saveTimer;
+  function save(){
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      try { localStorage.setItem(KEY, JSON.stringify({text: t.value, goal: goal.value})); } catch (e) {}
+    }, 300);
+  }
+  function toast(m){ const el = $('toast'); el.textContent = m; el.style.opacity = 1; setTimeout(() => el.style.opacity = 0, 1500); }
+
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (d && typeof d === 'object') {
+      if (typeof d.text === 'string') t.value = d.text;
+      if (typeof d.goal === 'string' && /^\d*$/.test(d.goal)) goal.value = d.goal;
+    }
+  } catch (e) {}
+
+  t.addEventListener('input', () => { count(); save(); });
+  goal.addEventListener('input', () => { count(); save(); });
+  $('copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(t.value); toast('コピーしました'); }
+    catch (e) { t.select(); document.execCommand('copy'); toast('コピーしました'); }
+  };
+  $('trim').onclick = () => { t.value = t.value.replace(/[ \t　]+$/gm, ''); count(); save(); toast('行末の空白を削除しました'); };
+  $('clear').onclick = () => {
+    if (!t.value || confirm('本文を消しますか？')) { t.value = ''; count(); save(); t.focus(); }
+  };
+  count();
+})();
+</script>
+</body>
+</html>

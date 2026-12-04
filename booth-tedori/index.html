@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self'; child-src 'self'; worker-src 'self' blob:; manifest-src 'self'; connect-src 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BOOTH手取り電卓</title>
+<style>
+  :root{--bg:#1b1424;--panel:#251b31;--ink:#f4ecf6;--muted:#b9a8c2;--pink:#f39ac0;--pink2:#ffd0e3;--line:#3a2c48;--ok:#9fe3b8;--warn:#ffb08a}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;color:var(--ink);font-family:"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;
+    background:radial-gradient(ellipse at 10% 0%,#3a2140 0%,transparent 55%),radial-gradient(ellipse at 100% 100%,#1f2a3d 0%,transparent 50%),var(--bg)}
+  header{padding:20px 16px 6px}
+  header h1{font-size:19px;margin:0;font-weight:600;letter-spacing:.06em}
+  header p{margin:4px 0 0;font-size:12px;color:var(--muted)}
+  main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:12px 16px 40px;max-width:980px}
+  @media (max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
+  .col{display:flex;flex-direction:column;gap:16px;min-width:0}
+  h2{font-size:14px;margin:0 0 12px;color:var(--pink2);letter-spacing:.08em;font-weight:600}
+  label.f{display:block;font-size:12px;color:var(--muted);margin-bottom:10px}
+  input,select{display:block;width:100%;margin-top:4px;background:#1b1424;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px;font-size:16px;font-family:inherit}
+  input:focus,select:focus{outline:none;border-color:var(--pink)}
+  input.bad{border-color:var(--warn)}
+  .warn{color:var(--warn);font-size:12px;min-height:1em;margin:0 0 6px}
+  .big{text-align:center;padding:10px 0 14px}
+  .big .v{font-size:36px;font-weight:700;color:var(--pink2);font-variant-numeric:tabular-nums;text-shadow:0 0 12px #f39ac055}
+  .big .l{font-size:12px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+  th,td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--muted);font-weight:400;font-size:12px}
+  .minus{color:var(--warn)} .plus{color:var(--ok)}
+  .rev{font-size:15px;margin-top:8px;min-height:1.4em}
+  .note{font-size:12px;color:var(--muted);line-height:1.7;margin:0;overflow-wrap:anywhere}
+  .note a{color:var(--pink)}
+</style>
+</head>
+<body>
+<header>
+  <h1>BOOTH手取り電卓</h1>
+  <p>価格と個数を入れるだけで、手数料を引いた手取りが分かります。</p>
+</header>
+<main>
+<div class="col">
+  <section>
+    <h2>入力</h2>
+    <label class="f">商品価格（円）<input id="price" inputmode="numeric" autocomplete="off"></label>
+    <label class="f">販売個数<input id="qty" inputmode="numeric" autocomplete="off"></label>
+    <label class="f">1注文あたりの個数（1注文ごとに手数料がかかります）<input id="per" inputmode="numeric" autocomplete="off"></label>
+    <label class="f">発送方法
+      <select id="ship"><option value="dl">ダウンロード商品・自宅から発送</option><option value="wh">BOOTH倉庫から発送</option></select>
+    </label>
+    <label class="f">1個あたりの原価（円・任意。印刷費など）<input id="cost" inputmode="numeric" autocomplete="off" placeholder="0"></label>
+    <p class="warn" id="warn"></p>
+  </section>
+  <section>
+    <h2>逆算：この手取りがほしい</h2>
+    <label class="f">1個あたりの手取り（円）<input id="want" inputmode="numeric" autocomplete="off"></label>
+    <div class="rev" id="rev">—</div>
+    <p class="note">1注文1個・ダウンロード商品として、上の原価も引いたうえで計算します。</p>
+  </section>
+</div>
+<div class="col">
+  <section>
+    <h2>手取り</h2>
+    <div class="big"><div class="v" id="net">—</div><div class="l">手取り合計（円）</div></div>
+    <table>
+      <tr><td>売上</td><td id="r-sales">—</td></tr>
+      <tr><td>サービス利用料</td><td id="r-svc" class="minus">—</td></tr>
+      <tr><td>倉庫発送手数料</td><td id="r-wh" class="minus">—</td></tr>
+      <tr><td>原価合計</td><td id="r-cost" class="minus">—</td></tr>
+      <tr><td>注文数</td><td id="r-orders">—</td></tr>
+      <tr><td>実効手数料率</td><td id="r-rate">—</td></tr>
+      <tr><td>1個あたり手取り</td><td id="r-per">—</td></tr>
+    </table>
+  </section>
+  <section>
+    <h2>早見表（ダウンロード・1個売り）</h2>
+    <table id="quick"><thead><tr><th>価格</th><th>手取り</th><th>実効手数料率</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section>
+    <p class="note">振込手数料・匿名配送の送料・BOOST・税金は含みません。料率は改定されることがあるので、公式のお知らせで確かめてください。<br>
+    <a href="https://booth.pm/announcements/832" target="_blank" rel="noopener">サービス利用料のお知らせ</a><br>
+    <a href="https://booth.pm/announcements/834" target="_blank" rel="noopener">倉庫発送手数料のお知らせ</a></p>
+  </section>
+</div>
+</main>
+<script id="calc">
+// 手数料の定数（千分率の整数で持ち、浮動小数の誤差を避ける）
+// 出典: サービス利用料 https://booth.pm/announcements/832
+//   5.6% + 45円、2025-10-28 13:00 以降の注文に適用、1円未満切り上げ
+// 出典: 倉庫発送手数料 https://booth.pm/announcements/834
+//   商品金額の2.5% + 個数×25円、切り上げ。BOOST分には課さない（本計算機はBOOSTを扱わない）
+const FEES = {
+  serviceRatePermille: 56,   // 5.6%
+  serviceFixedYen: 45,
+  warehouseRatePermille: 25, // 2.5%
+  warehousePerItemYen: 25,
+  appliedFrom: '2025-10-28T13:00+09:00'
+};
+const ceilDiv = (a, b) => Math.floor((a + b - 1) / b);
+// 1注文（金額 amount、個数 n）の手数料
+function orderFees(amount, n, wh) {
+  const svc = ceilDiv(amount * FEES.serviceRatePermille + FEES.serviceFixedYen * 1000, 1000);
+  const whf = wh ? ceilDiv(amount * FEES.warehouseRatePermille + n * FEES.warehousePerItemYen * 1000, 1000) : 0;
+  return { svc, whf };
+}
+// price, qty, per: 正の整数 / cost: 0以上の整数 / wh: 真偽
+function calc(price, qty, per, wh, cost) {
+  const full = Math.floor(qty / per), rest = qty % per;
+  let svc = 0, whf = 0;
+  if (full > 0) { const f = orderFees(price * per, per, wh); svc += f.svc * full; whf += f.whf * full; }
+  if (rest > 0) { const f = orderFees(price * rest, rest, wh); svc += f.svc; whf += f.whf; }
+  const sales = price * qty, costTotal = cost * qty;
+  const net = sales - svc - whf - costTotal;
+  return { sales, svc, whf, costTotal, orders: full + (rest > 0 ? 1 : 0), net,
+           perNet: net / qty, rate: sales > 0 ? (svc + whf) / sales : 0 };
+}
+// 1個あたり手取り target 円になる最小の整数価格（1注文1個・DL）。見つからなければ null
+function reversePrice(target, cost) {
+  for (let p = 1; p <= 1000000; p++) {
+    if (calc(p, 1, 1, false, cost).net >= target) return p;
+  }
+  return null;
+}
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'booth-tedori-v1';
+const yen = n => Number.isFinite(n) ? n.toLocaleString('ja-JP') + '円' : '—';
+const pct = r => Number.isFinite(r) ? (r * 100).toFixed(1) + '%' : '—';
+// 空・負・小数・文字は null
+// 桁の上限: 価格・原価・手取りは7桁、個数は6桁（計算が安全な整数の範囲に収まるように）
+function toInt(s, min, digits = 7) {
+  s = String(s == null ? '' : s).trim().replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  if (!/^\d+$/.test(s) || s.length > digits) return null;
+  const n = Number(s);
+  return n >= min ? n : null;
+}
+const ids = ['price', 'qty', 'per', 'ship', 'cost', 'want'];
+function load() {
+  const d = {price: '1000', qty: '1', per: '1', ship: 'dl', cost: '', want: '1000'};
+  try {
+    const o = JSON.parse(localStorage.getItem(KEY));
+    if (o && typeof o === 'object') for (const k of ids) if (typeof o[k] === 'string') d[k] = o[k];
+  } catch (e) {}
+  if (d.ship !== 'dl' && d.ship !== 'wh') d.ship = 'dl';
+  for (const k of ids) $(k).value = d[k];
+}
+function save() {
+  try { const o = {}; for (const k of ids) o[k] = $(k).value; localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {}
+}
+function setText(id, t) { $(id).textContent = t; }
+function render() {
+  const price = toInt($('price').value, 1), qty = toInt($('qty').value, 1, 6);
+  const perRaw = $('per').value.trim(), per = perRaw === '' ? null : toInt(perRaw, 1, 6);
+  const costRaw = $('cost').value.trim(), cost = costRaw === '' ? 0 : toInt(costRaw, 0);
+  const want = toInt($('want').value, 0);
+  const bad = {price: price === null, qty: qty === null, per: per === null, cost: cost === null};
+  for (const k in bad) $(k).classList.toggle('bad', bad[k]);
+  $('want').classList.toggle('bad', want === null);
+  const names = {price: '商品価格', qty: '販売個数', per: '1注文あたりの個数', cost: '原価'};
+  const bads = Object.keys(bad).filter(k => bad[k]).map(k => names[k]);
+  setText('warn', bads.length ? bads.join('・') + 'は0以上（価格・個数は1以上）の整数で入力してください（価格・原価は7桁、個数は6桁まで）。' : '');
+  const ok = bads.length === 0;
+  const outs = ['net', 'r-sales', 'r-svc', 'r-wh', 'r-cost', 'r-orders', 'r-rate', 'r-per'];
+  if (!ok) { outs.forEach(i => setText(i, '—')); }
+  else {
+    const wh = $('ship').value === 'wh';
+    const r = calc(price, qty, per, wh, cost);
+    setText('net', yen(r.net));
+    $('net').style.color = r.net < 0 ? 'var(--warn)' : '';
+    setText('r-sales', yen(r.sales));
+    setText('r-svc', '−' + yen(r.svc));
+    setText('r-wh', wh ? '−' + yen(r.whf) : '（かかりません）');
+    setText('r-cost', '−' + yen(r.costTotal));
+    setText('r-orders', r.orders + '注文');
+    setText('r-rate', pct(r.rate));
+    setText('r-per', yen(Math.floor(r.net * 100 / qty) / 100));
+  }
+  if (want === null || cost === null) setText('rev', '—（0以上の整数で入力してください）');
+  else {
+    const p = reversePrice(want, cost);
+    const whNote = $('ship').value === 'wh' ? '　※倉庫発送手数料は含みません' : '';
+    setText('rev', (p === null ? '—（探索範囲内に見つかりません）' : '必要な価格：' + yen(p) + '（手取り ' + yen(calc(p, 1, 1, false, cost).net) + '）') + whNote);
+  }
+  const tb = $('quick').tBodies[0]; tb.textContent = '';
+  for (const p of [100, 300, 500, 800, 1000, 1500, 2000, 3000]) {
+    const r = calc(p, 1, 1, false, 0), tr = tb.insertRow();
+    [yen(p), yen(r.net), pct(r.rate)].forEach(t => { tr.insertCell().textContent = t; });
+  }
+}
+load(); render();
+for (const k of ids) $(k).addEventListener('input', () => { save(); render(); });
+</script>
+</body>
+</html>
